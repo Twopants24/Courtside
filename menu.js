@@ -1,3 +1,5 @@
+import {startCareerMatch} from './game.js?v=53';
+
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
 const copy = intro.querySelector('.intro-copy');
@@ -5,7 +7,7 @@ const setup = intro.querySelector('.intro-setup');
 const matchMode = $('matchMode');
 const quick = document.createElement('div');
 quick.className = 'quick-play';
-quick.innerHTML = '<button type="button" id="quickTraining">Training <span>→</span></button>';
+quick.innerHTML = '<button type="button" id="quickTraining">Training <span>→</span></button><button type="button" id="careerLaunch">Career <span>→</span></button>';
 quick.prepend($('start'));
 quick.append($('onlineLaunch'));
 copy.querySelector('p').after(quick);
@@ -106,3 +108,72 @@ function updateMode() {
 matchMode.addEventListener('change', updateMode);
 updateMode();
 if (!$('overlay').inert) saveSetup();
+
+const fixtures=[
+  {name:'Rookie Trials',court:'The Gym',stage:'gym',size:1,difficulty:'casual'},
+  {name:'Gauntlet Qualifier',court:'The Gauntlet',stage:'course',size:2,difficulty:'standard'},
+  {name:'Triple Threat',court:'The Triangle',stage:'triangle',size:2,difficulty:'standard'},
+  {name:'Four Corners',court:'The Square',stage:'square',size:2,difficulty:'standard'},
+  {name:'Island Semifinal',court:'Aether Isle',stage:'range',size:3,difficulty:'competitive'},
+  {name:'Stadium Final',court:'The Arena',stage:'arena',size:5,difficulty:'competitive'}
+];
+const careerSave='courtside-career-v1';
+let savedCareer;
+try{savedCareer=JSON.parse(localStorage.getItem(careerSave))}catch{}
+const record=fixtures.map((_,i)=>{
+  const rounds=savedCareer?.[i];
+  return {wins:Number.isSafeInteger(rounds?.wins)&&rounds.wins>0?rounds.wins:0,
+    attempts:Number.isSafeInteger(rounds?.attempts)&&rounds.attempts>0?rounds.attempts:0};
+});
+const career=document.createElement('dialog');
+career.id='careerBoard';
+career.setAttribute('aria-labelledby','careerTitle');
+career.innerHTML=`
+  <div class="career-heading">
+    <h2 id="careerTitle">Career</h2>
+    <form method="dialog"><button type="submit">Close</button></form>
+  </div>
+  <p id="careerProgress"></p>
+  <p id="careerResult" role="status" hidden></p>
+  <ol id="careerFixtures"></ol>
+`;
+document.body.append(career);
+let activeFixture=-1;
+const openCareer=(result='')=>{
+  const next=record.findIndex(row=>!row.wins);
+  const cleared=next===-1?fixtures.length:next;
+  $('careerProgress').textContent=next===-1?'Courtside Champion · season complete':`${cleared} of ${fixtures.length} matches won · win to unlock the next match`;
+  $('careerResult').textContent=result;
+  $('careerResult').hidden=!result;
+  $('careerFixtures').replaceChildren(...fixtures.map((fixture,i)=>{
+    const row=document.createElement('li');
+    const btn=document.createElement('button');
+    const locked=i>cleared;
+    btn.type='button';
+    btn.dataset.fixture=String(i);
+    btn.disabled=locked;
+    const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
+    btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=53" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+    btn.onclick=()=>{
+      activeFixture=i;
+      career.close();
+      if(!startCareerMatch(fixture)){activeFixture=-1;openCareer('Return to the main menu to start a career match.')}
+    };
+    row.append(btn);
+    return row;
+  }));
+  if(!career.open)career.showModal();
+};
+$('careerLaunch').onclick=()=>openCareer();
+window.addEventListener('career-result',({detail})=>{
+  if(activeFixture<0)return;
+  const fixture=fixtures[activeFixture],row=record[activeFixture];
+  activeFixture=-1;
+  if(!detail.played){openCareer('Match left. Pick it again to retry.');return}
+  row.attempts++;
+  if(detail.won)row.wins++;
+  let saveNotice='';
+  try{localStorage.setItem(careerSave,JSON.stringify(record))}catch{saveNotice=' Progress is saved for this visit only.'}
+  const {outs,catches,blocks}=detail.stats;
+  openCareer(`${fixture.name} · ${detail.won?'Won':'Try again'} · Outs ${outs} · Catches ${catches} · Blocks ${blocks}.${saveNotice}`);
+});
