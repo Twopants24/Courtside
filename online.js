@@ -1,5 +1,6 @@
-import {onlineEngine as engine,touchControls} from './game.js?v=48';
-import {DuelPeer} from './peer-transport.js?v=48';
+import {onlineEngine as engine,touchControls} from './game.js?v=49';
+import {DuelPeer} from './peer-transport.js?v=49';
+import {characters,characterId,characterPicker} from './characters.js?v=49';
 const $=id=>document.getElementById(id);
 const panel=document.createElement('div');panel.id='onlinePanel';panel.hidden=true;panel.innerHTML=`<div class="online-card" role="dialog" aria-modal="true" aria-label="Private multiplayer room"><div class="eyebrow">FRIENDS · ONE COURT</div><h2>PRIVATE MATCH.</h2><p id="onlineStatus" role="status">Create a room, then invite your friends.</p><div id="onlineSetup"><label class="stage-picker">PLAYERS<select id="onlineCapacity"><option value="4">4 players · 2v2</option><option value="2">2 players · 1v1</option><option value="6">6 players · 3v3</option></select></label><label class="stage-picker">YOUR ROOM CODE (OPTIONAL)<input id="customRoomCode" placeholder="BLANK = RANDOM" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>Choose 4 letters or numbers.</small></label><button id="createRoom">CREATE ROOM ↗</button><div class="online-join"><input id="roomCode" autocapitalize="characters" spellcheck="false" aria-label="Invite code" placeholder="4-CHARACTER CODE" maxlength="4" autocomplete="off"><button id="joinRoom">JOIN</button></div><small>1v1, 2v2 or 3v3 · hosted by your browser · keep this tab open<br>Keyboard + mouse or mobile touch controls.</small></div><div id="onlineLobby" hidden><div class="room-code" id="inviteCode"></div><button id="copyInvite">COPY INVITE LINK</button><p id="seatStatus"></p><p id="rosterCount" hidden></p><fieldset class="online-rules"><legend>Match rules</legend><label><input type="checkbox" id="onlineInfinity"> Infinity Mode <small>No timer. Everyone returns.</small></label><label><input type="checkbox" id="onlineBajillion"> Bajillion Balls <small>Three balls per player, including bots.</small></label><small id="rulesHint"></small></fieldset><button id="goRoom" hidden>GO WITH CPU PLAYERS ↗</button><button id="readyRoom">READY TO PLAY ↗</button></div><button id="leaveRoom" class="online-secondary">BACK TO SINGLE PLAYER</button></div>`;document.body.append(panel);
 const launch=document.createElement('button');launch.id='onlineLaunch';launch.className='online-secondary';launch.textContent='PLAY ONLINE · PEER TO PEER';$('start').after(launch);
@@ -11,17 +12,23 @@ function setConnecting(active){
  $('joinRoom').disabled=active;$('createRoom').disabled=active;
  $('joinRoom').textContent=active?'WAIT…':'JOIN';
 }
-const seatKey='courtside-peer-seat-v45';
+const seatKey='courtside-peer-seat-v49';
 function saveSeat(value){
  try{if(value)sessionStorage.setItem(seatKey,JSON.stringify(value));else sessionStorage.removeItem(seatKey)}catch{}
 }
 const send=m=>{if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(m))};
 const notice=text=>$('onlineStatus').textContent=text;
+const picker=characterPicker('onlineCharacter');
+$('readyRoom').before(picker.label);
+picker.select.addEventListener('change',()=>send({type:'character',character:picker.select.value}));
 function show(){$('overlay').inert=true;panel.hidden=false;$('onlineSetup').hidden=!!seat;$('onlineLobby').hidden=!seat}
 function leave(message){setConnecting(false);$('overlay').inert=false;manual=true;clearTimeout(retry);send({type:'leave'});ws?.close();ws=null;if(seat)saveSeat(null);seat=null;room=null;keys={};if(replica)engine.leave();replica=false;badge.hidden=true;panel.hidden= !message;$('onlineSetup').hidden=false;$('onlineLobby').hidden=true;if(message)notice(message)}
 function renderRoom(){if(!room||!seat)return;$('readyRoom').disabled=false;badge.hidden=false;badge.textContent=`ONLINE · ${seat.code} · ${seat.team?'SOUTH':'NORTH'} · MENU`;const playing=room.mode==='playing';
 const humans=room.seats.filter(s=>s.connected).length,missing=room.capacity-humans;
 const canEdit=seat.player===0&&!room.rulesLocked;
+picker.select.value=characterId(room.seats[seat.player].character);
+picker.select.disabled=room.rulesLocked;
+picker.update();
 $('onlineInfinity').checked=room.rules.infinity;
 $('onlineBajillion').checked=room.rules.bajillion;
 $('onlineInfinity').disabled=$('onlineBajillion').disabled=!canEdit;
@@ -30,7 +37,7 @@ const canGo=seat.player===0&&room.capacity>2&&missing>0&&['waiting','over'].incl
 $('goRoom').hidden=!canGo;$('goRoom').disabled=false;
 $('rosterCount').hidden=room.capacity<=2;
 $('rosterCount').textContent=missing?`${humans} human${humans===1?'':'s'} + ${missing} CPU${room.mode==='waiting'?' if the host starts now':''}`:`${humans} humans`;
-panel.hidden=playing;$('onlineSetup').hidden=true;$('onlineLobby').hidden=false;$('inviteCode').textContent=seat.code;$('seatStatus').textContent=room.seats.map((s,i)=>`${s.team?'SOUTH':'NORTH'} ${s.number}${i===seat.player?' (YOU)':''}: ${s.cpu?(s.reserved?'CPU · seat held for rejoin':'CPU'):!s.connected?'open seat':s.ready?'ready':'not ready'}`).join(' · ');notice(room.mode==='over'?'ROUND OVER · Ready up for a rematch.':room.mode==='paused'?'MATCH PAUSED · All players ready up to resume.':playing?'GAME ON':room.capacity>2&&missing?'Share the invite or start with CPU players.':humans<room.capacity?'Waiting for your friend to join. Share the invite link or room code.':'Everyone is in. Each player needs to press Ready.');$('readyRoom').textContent=room.seats[seat.player].ready?'CANCEL READY':room.mode==='over'?'READY FOR REMATCH ↗':room.mode==='paused'?'READY TO RESUME ↗':'READY TO PLAY ↗';if(playing){keys={};$('game').focus()}}
+panel.hidden=playing;$('onlineSetup').hidden=true;$('onlineLobby').hidden=false;$('inviteCode').textContent=seat.code;$('seatStatus').textContent=room.seats.map((s,i)=>`${s.team?'SOUTH':'NORTH'} ${s.number}${s.connected ? ` · ${characters[characterId(s.character)].name}` : ''}${i===seat.player?' (YOU)':''}: ${s.cpu?(s.reserved?'CPU · seat held for rejoin':'CPU'):!s.connected?'open seat':s.ready?'ready':'not ready'}`).join(' · ');notice(room.mode==='over'?'ROUND OVER · Ready up for a rematch.':room.mode==='paused'?'MATCH PAUSED · All players ready up to resume.':playing?'GAME ON':room.capacity>2&&missing?'Share the invite or start with CPU players.':humans<room.capacity?'Waiting for your friend to join. Share the invite link or room code.':'Everyone is in. Each player needs to press Ready.');$('readyRoom').textContent=room.seats[seat.player].ready?'CANCEL READY':room.mode==='over'?'READY FOR REMATCH ↗':room.mode==='paused'?'READY TO RESUME ↗':'READY TO PLAY ↗';if(playing){keys={};$('game').focus()}}
 function connect(command){
  if(ws){ws.onclose=null;ws.close()}
  manual=false;room=null;setConnecting(true);$('readyRoom').disabled=true;
@@ -39,7 +46,7 @@ function connect(command){
   leave('This browser cannot open a game connection. Open the HTTPS game link in Safari, Chrome, or Firefox.');
   return;
  }
- const socket=ws=new DuelPeer(command);
+ const socket=ws=new DuelPeer({...command,character:$('soloCharacter').value});
  let signalingTimedOut=false;
  const connectTimeout=setTimeout(()=>{
   if(socket.readyState===WebSocket.CONNECTING){
@@ -83,7 +90,7 @@ function connect(command){
   }else if(!signalingTimedOut)notice('Connection closed. Ask the host to keep the room open and try again.');
  };
 }
-launch.onclick=()=>{if(window.courtside.getState().trainingMode)return;show();notice('Create a room, then invite your friends.')};$('createRoom').onclick=()=>{const code=$('customRoomCode').value.trim().toUpperCase();if(code&&!/^[A-Z0-9]{4}$/.test(code)){notice('Choose exactly four letters or numbers, or leave the code blank.');return}if(connecting||window.courtside.getState().trainingMode)return;connect({type:'create',code,stage:['triangle','square'].includes(window.courtside.getState().stage)?'gym':window.courtside.getState().stage,capacity:Number($('onlineCapacity').value)})};$('joinRoom').onclick=()=>{const code=$('roomCode').value.trim().toUpperCase();if(!/^[A-Z0-9]{4}$/.test(code)){notice('Enter the four-character invite code.');return}if(connecting)return;connect({type:'join',code})};$('customRoomCode').onkeydown=e=>{if(e.key==='Enter')$('createRoom').click()};$('roomCode').onkeydown=e=>{if(e.key==='Enter')$('joinRoom').click()};$('goRoom').onclick=()=>{if(!room||seat?.player!==0)return;$('goRoom').disabled=true;send({type:'go'})};$('readyRoom').onclick=()=>{if(!room||!seat)return;$('readyRoom').disabled=true;send({type:'ready',ready:!room.seats[seat.player].ready,rulesRevision:room.rulesRevision})};$('leaveRoom').onclick=()=>leave();$('copyInvite').onclick=async()=>{const url=new URL(location.href);url.search='?v=48&room='+seat.code;try{await navigator.clipboard.writeText(url.href);notice('Invite link copied. Send it to your friend.')}catch{notice('Invite: '+url.href)}};badge.onclick=()=>{send({type:'pause'});show()};window.addEventListener('online-pause',()=>{send({type:'pause'});show()});
+launch.onclick=()=>{if(window.courtside.getState().trainingMode)return;show();notice('Create a room, then invite your friends.')};$('createRoom').onclick=()=>{const code=$('customRoomCode').value.trim().toUpperCase();if(code&&!/^[A-Z0-9]{4}$/.test(code)){notice('Choose exactly four letters or numbers, or leave the code blank.');return}if(connecting||window.courtside.getState().trainingMode)return;connect({type:'create',code,stage:['triangle','square'].includes(window.courtside.getState().stage)?'gym':window.courtside.getState().stage,capacity:Number($('onlineCapacity').value)})};$('joinRoom').onclick=()=>{const code=$('roomCode').value.trim().toUpperCase();if(!/^[A-Z0-9]{4}$/.test(code)){notice('Enter the four-character invite code.');return}if(connecting)return;connect({type:'join',code})};$('customRoomCode').onkeydown=e=>{if(e.key==='Enter')$('createRoom').click()};$('roomCode').onkeydown=e=>{if(e.key==='Enter')$('joinRoom').click()};$('goRoom').onclick=()=>{if(!room||seat?.player!==0)return;$('goRoom').disabled=true;send({type:'go'})};$('readyRoom').onclick=()=>{if(!room||!seat)return;$('readyRoom').disabled=true;send({type:'ready',ready:!room.seats[seat.player].ready,rulesRevision:room.rulesRevision})};$('leaveRoom').onclick=()=>leave();$('copyInvite').onclick=async()=>{const url=new URL(location.href);url.search='?v=49&room='+seat.code;try{await navigator.clipboard.writeText(url.href);notice('Invite link copied. Send it to your friend.')}catch{notice('Invite: '+url.href)}};badge.onclick=()=>{send({type:'pause'});show()};window.addEventListener('online-pause',()=>{send({type:'pause'});show()});
 function updateRules(){
  if(seat?.player!==0||room?.rulesLocked)return;
  send({type:'rules',infinity:$('onlineInfinity').checked,bajillion:$('onlineBajillion').checked});
