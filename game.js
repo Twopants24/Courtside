@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker} from './characters.js?v=49';
+import {characters,characterId,characterPicker} from './characters.js?v=50';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const $=id=>document.getElementById(id), clamp=THREE.MathUtils.clamp;
@@ -534,15 +534,17 @@ function addPlayerBody(g,team,id,character){
   const hair=playerHair[look];
   const {shirt,trim}=jerseyMaterials[team];
   const jersey=shirt.color,accent=trim.color,shorts=0x20283a;
-  g.add(modelMesh(`body:${team}:${look}`,(oval,tube,boxPart)=>{
-    tube(jersey,0,1.23,0,.34,.6,.255);
-    oval(jersey,0,1.5,0,.36,.15,.235);
+  const style=character??'standard';
+  const broad=character==='powerhouse';
+  g.add(modelMesh(`body:${team}:${look}:${style}`,(oval,tube,boxPart)=>{
+    tube(jersey,0,1.23,0,broad?.39:.34,.6,.255);
+    oval(jersey,0,1.5,0,broad?.43:.36,.15,.235);
     tube(shorts,0,.88,0,.305,.22,.215);
     tube(accent,0,1.57,0,.126,.055,.12);
     tube(skinColor,0,1.65,0,.097,.16,.097);
     oval(skinColor,0,1.88,0,.215,.253,.2);
-    oval(hair,0,2.02,-.043,.221,.137+(look%2)*.027,.207);
-    oval(hair,0,1.93,-.136,.205,.16,.1);
+    oval(hair,0,broad?2.045:2.02,-.043,.219,broad?.094:.144,.207);
+    oval(hair,0,1.93,-.136,.205,broad?.123:.16,.1);
     for(const side of [-1,1]){
       oval(skinColor,side*.207,1.88,0,.043,.066,.037);
       oval(0xfff3de,side*.076,1.925,.18,.043,.029,.025);
@@ -551,6 +553,28 @@ function addPlayerBody(g,team,id,character){
     }
     oval(skinColor,0,1.879,.195,.038,.051,.047);
     oval(0x763f39,0,1.811,.185,.06,.015,.012);
+    if(character==='allrounder'){
+      oval(hair,-.07,2.098,.058,.192,.104,.158);
+      oval(hair,-.162,2.04,.106,.078,.083,.119);
+    }
+    if(character==='sprinter'){
+      tube(0xffdf75,0,2.008,-.018,.238,.061,.231);
+      oval(0xffdf75,0,2.01,-.229,.079,.067,.061);
+      oval(hair,0,1.908,-.293,.103,.128,.119);
+      oval(hair,.035,1.77,-.319,.076,.143,.076);
+    }
+    if(character==='acrobat'){
+      for(let i=0;i<7;i++){
+        const angle=i*Math.PI*2/7;
+        oval(hair,.145*Math.cos(angle),2.131,.128*Math.sin(angle),.105,.119,.102);
+      }
+      oval(hair,0,2.18,0,.112,.111,.109);
+      boxPart(0x283557,0,1.924,.209,.303,.054,.055);
+      for(const side of [-1,1]){
+        oval(0x283557,side*.086,1.925,.226,.092,.064,.043);
+        oval(0x9eefef,side*.086,1.926,.259,.067,.043,.018);
+      }
+    }
   }));
   const key=team+':'+id;
   if(!jerseyPrints.has(key))jerseyPrints.set(key,new THREE.MeshStandardMaterial({
@@ -569,26 +593,32 @@ function addPlayerBody(g,team,id,character){
       oval(skinColor,0,-.313,0,.093,.085,.088);
     }));
     const knee=new THREE.Group();knee.position.y=-.345;
-    knee.add(modelMesh(`shin:${look}:${team}`,(oval,tube,boxPart)=>{
+    knee.add(modelMesh(`shin:${look}:${team}:${style}`,(oval,tube,boxPart)=>{
       tube(skinColor,0,-.126,.007,.081,.29,.078);
       tube(0xf6ecdb,0,-.275,.005,.082,.143,.085);
-      oval(0x222737,0,-.39,.069,.108,.084,.171);
+      oval(character==='sprinter'?0xffdf75:0x222737,0,-.39,.069,.108,.084,.171);
       boxPart(0xe6dfce,0,-.452,.065,.197,.032,.263);
       boxPart(jersey,0,-.343,.11,.13,.025,.056);
+      if(character==='acrobat')oval(0x283557,0,-.03,.075,.097,.111,.064);
     }));
     leg.add(knee);knees.push(knee);
     g.add(leg);limbs.push(leg);
   }
   for(const side of [-1,1]){
-    const arm=new THREE.Group();arm.position.set(side*.328,1.48,0);
+    const arm=new THREE.Group();arm.position.set(side*(broad?.39:.328),1.48,0);
     arm.rotation.z=side*.13;
-    arm.add(modelMesh(`arm:${team}:${look}`,(oval,tube)=>{
+    arm.add(modelMesh(`arm:${team}:${look}:${style}`,(oval,tube)=>{
       oval(jersey,0,-.075,0,.118,.145,.119);
       tube(jersey,0,-.14,0,.106,.19,.105);
       tube(accent,0,-.215,0,.104,.038,.102);
       oval(skinColor,0,-.29,.004,.082,.119,.082);
       oval(skinColor,0,-.445,.039,.069,.142,.068);
       oval(skinColor,0,-.566,.047,.072,.083,.058);
+      if(character==='allrounder')tube(0xf5efdf,0,-.474,.042,.078,.067,.077);
+      if(broad){
+        tube(0x20283a,0,-.352,.02,.085,.246,.086);
+        tube(accent,0,-.467,.037,.087,.053,.087);
+      }
     }));
     g.add(arm);limbs.push(arm);
   }
