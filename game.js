@@ -670,11 +670,12 @@ function copyReplicaPose(p,dt){
   p.knees[0].rotation.x=blend(p.knees[0].rotation.x,leftKnee,alpha);
   p.knees[1].rotation.x=blend(p.knees[1].rotation.x,rightKnee,alpha);
 }
-const practiceRoles=['Target','Catch','Block'];
+const practiceRoles=['Target','Moving','Block'];
 function makeDummy(id){
   const dummy=makePlayer(1,id);
   dummy.dummy=practiceRoles[id];dummy.reaction=0;dummy.readyTime=0;
   dummy.x=(id-1)*4.3;dummy.z=stage==='course'?-8.5:stage==='range'?-3.5:-3;
+  if(dummy.dummy==='Moving')dummy.patrolTime=0;
   dummy.g.position.set(dummy.x,0,dummy.z);dummy.g.rotation.y=0;dummy.visualYaw=0;
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=64;
   const ctx=canvas.getContext('2d');ctx.fillStyle='#173444';ctx.fillRect(0,0,256,64);
@@ -694,13 +695,19 @@ function reactDummy(dummy,text,color){
 function updateDummy(dummy,dt){
   dummy.reaction=Math.max(0,dummy.reaction-dt);
   dummy.readyTime=Math.max(0,dummy.readyTime-dt);
-  dummy.catchTime=dummy.dummy==='Catch'&&!dummy.readyTime?1:0;
+  dummy.throwPose=Math.max(0,dummy.throwPose-dt);
+  const previousX=dummy.x;
+  if(dummy.dummy==='Moving'){
+    dummy.patrolTime=(dummy.patrolTime+dt)%4;
+    dummy.x=2.8*Math.sin(dummy.patrolTime*Math.PI/2);
+    dummy.g.position.x=dummy.x;
+  }
   dummy.blockTime=dummy.dummy==='Block'&&!dummy.readyTime?1:0;
   dummy.g.rotation.y=Math.atan2(controlled.x-dummy.x,controlled.z-dummy.z);
   dummy.g.scale.setScalar(1+.14*dummy.reaction/.4);
   dummy.marker.visible=true;
   dummy.marker.material.color.set(dummy.reaction>0?0xffed9a:0xc8d3e1);
-  animatePlayer(dummy,0,0,dt);
+  animatePlayer(dummy,dummy.x-previousX,0,dt);
   dummy.rig.rotation.x+=dummy.reaction*.18;
 }
 function feedPracticeShot(){
@@ -881,11 +888,6 @@ for (const b of balls) {
     if (contact) {
       const {p, canCatch,canBlock} = contact;
       if(canBlock){reflectShot(b,p);if(p.dummy)reactDummy(p,'BLOCK DUMMY · RETURN TO SENDER',0xa7ecff);continue;}
-      if(canCatch&&p.dummy){
-        removeShotFire(b.shot);extinguish(b);b.live=false;b.thrower=null;b.superShot=false;b.superOwner=null;
-        b.pos.set(p.x,.32,p.z+.85);b.vel.set(0,0,0);b.lock=.35;
-        reactDummy(p,'CATCH DUMMY · SHOT CAUGHT',0x93ffbd);continue;
-      }
       const originalThrower = b.thrower;
       if(canCatch)removeShotFire(b.shot);
       extinguish(b);
