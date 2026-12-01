@@ -1,5 +1,7 @@
 import * as THREE from './node_modules/three/build/three.module.js';
+import {characters,characterId,characterPicker} from './characters.js?v=49';
 let networkReplica=false,networkSettings=null,networkRound=-1;
+let soloCharacter='allrounder',onlineCharacters=null;
 const $=id=>document.getElementById(id), clamp=THREE.MathUtils.clamp;
 const renderer=new THREE.WebGLRenderer({canvas:$('game'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.setClearColor(0x819eaa);
 const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x819eaa,45,95);const camera=new THREE.PerspectiveCamera(52,1,.1,150);
@@ -526,8 +528,8 @@ function modelMesh(key,build){
   const mesh=new THREE.Mesh(modelGeometries.get(key),modelMaterial);
   mesh.castShadow=true;return mesh;
 }
-function addPlayerBody(g,team,id){
-  const look=(team*2+id)%playerSkin.length;
+function addPlayerBody(g,team,id,character){
+  const look=character ? characters[character].look : (team*2+id)%playerSkin.length;
   const complexion=playerSkin[look],skinColor=complexion.color;
   const hair=playerHair[look];
   const {shirt,trim}=jerseyMaterials[team];
@@ -592,15 +594,15 @@ function addPlayerBody(g,team,id){
   }
   return {limbs,knees,complexion};
 }
-function makePlayer(team,id){
+function makePlayer(team,id,character=null){
   const [x,z]=spawnPoint(team,id),g=new THREE.Group();
   const rig=new THREE.Group();rig.rotation.order='YXZ';g.add(rig);
-  const {limbs,knees,complexion}=addPlayerBody(rig,team,id);
+  const {limbs,knees,complexion}=addPlayerBody(rig,team,id,character);
   const marker=new THREE.Mesh(new THREE.RingGeometry(.65,.74,40),new THREE.MeshBasicMaterial({color:0xb8ffdb,side:THREE.DoubleSide}));
   marker.rotation.x=-Math.PI/2;marker.position.y=.055;g.add(marker);
   g.position.set(x,0,z);g.rotation.y=team?0:Math.PI;marker.visible=team===0&&id===humanId();
   scene.add(g);
-  return {g,rig,team,id,complexion,limbs,knees,marker,x,z,visualYaw:g.rotation.y,gait:0,pace:0,dodgeLean:0,alive:true,lifeId:0,blockTime:0,jumpY:0,jumpV:0,jumpCd:0,
+  return {g,rig,team,id,character,stats:characters[characterId(character)],complexion,limbs,knees,marker,x,z,visualYaw:g.rotation.y,gait:0,pace:0,dodgeLean:0,alive:true,lifeId:0,blockTime:0,jumpY:0,jumpV:0,jumpCd:0,
     superMeter:0,superArmed:false,outTime:0,protection:0,ball:null,cool:1+Math.random(),dodge:0,dash:0,
     catchCd:0,catchTime:0,wind:0,throwPose:0,throwPlan:null,navPoint:null,target:null,
     dir:new THREE.Vector3(0,0,-1),move:new THREE.Vector3(),seed:Math.random()*6};
@@ -733,6 +735,11 @@ function selectPractice(value){
   reset();holdTime=0;keys={};
 }
 if($('matchMode'))$('matchMode').onchange=event=>selectPractice(event.target.value==='training');
+if(!globalThis.__COURTSIDE_SERVER__){
+  const picker=characterPicker('soloCharacter');
+  $('matchMode').parentElement.parentElement.after(picker.label);
+  picker.select.addEventListener('change',()=>{soloCharacter=characterId(picker.select.value)});
+}
 if($('trainingFeed'))$('trainingFeed').onclick=feedPracticeShot;
 if($('trainingReset'))$('trainingReset').onclick=resetPractice;
 if($('trainingExit'))$('trainingExit').onclick=()=>{
@@ -741,10 +748,13 @@ if($('trainingExit'))$('trainingExit').onclick=()=>{
   $('pause').innerHTML='Ⅱ <span>PAUSE</span>';
 };
 function reset(){clearCrowd();clearFire();for(let p of players){scene.remove(p.g);p.g.traverse(o=>{if(o.geometry&&!o.geometry.userData.shared)o.geometry.dispose();if(o===p.marker)o.material.dispose()});if(p.practiceLabel){p.practiceLabel.material.map.dispose();p.practiceLabel.material.dispose()}}for(let b of balls){scene.remove(b.mesh,b.trail,b.flame);b.flame.geometry.dispose();b.mesh.geometry.dispose();b.trail.geometry.dispose();b.trail.material.dispose()}for(let p of particles){scene.remove(p.m);p.m.geometry.dispose();p.m.material.dispose()}particles=[];players=[];balls=[];if(trainingMode){
- controlled=makePlayer(0,humanId());controlled.superMeter=100;players.push(controlled);
+ controlled=makePlayer(0,humanId(),soloCharacter);controlled.superMeter=100;players.push(controlled);
  for(let i=0;i<practiceRoles.length;i++)players.push(makeDummy(i));
 }else{
- for(let t=0;t<teamCount();t++)for(let i=0;i<teamSize;i++)players.push(makePlayer(t,i));
+ for(let t=0;t<teamCount();t++)for(let i=0;i<teamSize;i++){
+  const character=onlineCharacters ? onlineCharacters[players.length] : t===0&&i===humanId()?soloCharacter:null;
+  players.push(makePlayer(t,i,character));
+ }
  controlled=players[humanId()];
 }
 const ballCount=trainingMode?(bajillionMode?18:9):bajillionMode?teamSize*teamCount()*3:teamSize+teamCount();for(let i=0;i<ballCount;i++){let mesh=sphere(.28,gold);mesh.position.copy(initialBallPosition(i,ballCount));scene.add(mesh);let trail=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xffdc6c,transparent:true,opacity:.7}));scene.add(trail);let flame=new THREE.Mesh(new THREE.ConeGeometry(.38,1,6),fireMaterial);flame.visible=false;scene.add(flame);balls.push({mesh,trail,flame,flaming:false,homingTarget:null,homingTime:0,reflections:0,superShot:false,superOwner:null,shot:0,fireLast:new THREE.Vector3(),pos:initialBallPosition(i,ballCount),vel:new THREE.Vector3(),live:false,thrower:null,holder:null,lock:0})}remaining=120;sudden=false;charge=0;charging=false;round++;sync();$('timer').textContent=(trainingMode||infinityMode)?'∞':'2:00';$('charge').style.width='0%';$('ballStatus').textContent='WALK OVER A BALL TO PICK UP';$('jumpStatus').textContent='READY';$('dodgeStatus').textContent='READY';$('catchStatus').textContent='READY';$('returnNotice').hidden=true;}
@@ -758,7 +768,7 @@ function sync(){
     status.hidden=team>=teamCount();
     $(id+'Alive').textContent=players.filter(p=>p.team===team).map(p=>p.alive?'●':p.outTime>0?`${Math.ceil(p.outTime)}s`:'○').join(' ');
   }
-$('modeLabel').textContent=trainingMode?'TRAINING':`${Array(teamCount()).fill(teamSize).join('v')}${bajillionMode?' / '+balls.length+' BALLS':''}`;$('homeAlive').textContent=players.filter(p=>p.team===0).map(p=>p.alive?'●':p.outTime>0?`${Math.ceil(p.outTime)}s`:'○').join(' ');$('awayAlive').textContent=players.filter(p=>p.team===1).map(p=>p.alive?'●':p.outTime>0?`${Math.ceil(p.outTime)}s`:'○').join(' ');$('series').textContent=score.join(' — ');$('playerName').textContent=`0${controlled.id+1} / YOU`;$('superFill').style.width=controlled.superMeter+'%';$('superLabel').textContent=controlled.superArmed?'SUPER ARMED · CLICK TO THROW':controlled.superMeter>=100?'SUPER READY · Q TO ARM':'SUPER · '+controlled.superMeter+'%';}
+$('modeLabel').textContent=trainingMode?'TRAINING':`${Array(teamCount()).fill(teamSize).join('v')}${bajillionMode?' / '+balls.length+' BALLS':''}`;$('homeAlive').textContent=players.filter(p=>p.team===0).map(p=>p.alive?'●':p.outTime>0?`${Math.ceil(p.outTime)}s`:'○').join(' ');$('awayAlive').textContent=players.filter(p=>p.team===1).map(p=>p.alive?'●':p.outTime>0?`${Math.ceil(p.outTime)}s`:'○').join(' ');$('series').textContent=score.join(' — ');$('playerName').textContent=`${controlled.stats.name.toUpperCase()} / YOU`;$('superFill').style.width=controlled.superMeter+'%';$('superLabel').textContent=controlled.superArmed?'SUPER ARMED · CLICK TO THROW':controlled.superMeter>=100?'SUPER READY · Q TO ARM':'SUPER · '+controlled.superMeter+'%';}
 function burst(pos,color){for(let i=0;i<12;i++){let m=sphere(.06,mat(color));m.position.copy(pos);scene.add(m);particles.push({m,v:new THREE.Vector3((Math.random()-.5)*8,Math.random()*5,(Math.random()-.5)*8),life:.5})}}
 function eliminate(p,credit=null) {
   if (!p || !p.alive) return;
@@ -791,7 +801,7 @@ function returnPlayer(p) {
 }
 
 const throwHistory=[];
-function throwBall(p,power,target){if(!p.alive||!p.ball)return;let b=p.ball;if(p.superArmed&&p.superMeter>=100){p.superMeter=0;p.superArmed=false;b.superShot=true;b.superOwner=p;b.flaming=true;power=1}p.throwPose=.22;throwHistory.push({team:p.team,id:p.id,human:p===controlled||!!p.networkHuman,type:b.superShot?"super":b.flaming?"overcharge":"normal",wind:p.wind});if(throwHistory.length>80)throwHistory.shift();p.throwPlan=null;p.ball=null;b.holder=null;b.homingTarget=null;b.homingTime=0;b.reflections=0;b.thrower=p;b.live=true;b.shot=nextShotId++;b.fireLast.set(p.x,1.1+p.jumpY,p.z);b.lock=.2;b.pos.set(p.x,1.1+p.jumpY,p.z);let dir=new THREE.Vector3(target.x-p.x,0,target.z-p.z).normalize();if(dir.lengthSq()<.1)dir.set(0,0,p.team?1:-1);b.vel.copy(dir).multiplyScalar(17+power*14);b.vel.y=1.05+power*.4;p.cool=.8+Math.random()*.6;p.wind=0;beep(280+power*350,.13,'triangle');}
+function throwBall(p,power,target){if(!p.alive||!p.ball)return;let b=p.ball;if(p.superArmed&&p.superMeter>=100){p.superMeter=0;p.superArmed=false;b.superShot=true;b.superOwner=p;b.flaming=true;power=1}p.throwPose=.22;throwHistory.push({team:p.team,id:p.id,human:p===controlled||!!p.networkHuman,type:b.superShot?"super":b.flaming?"overcharge":"normal",wind:p.wind});if(throwHistory.length>80)throwHistory.shift();p.throwPlan=null;p.ball=null;b.holder=null;b.homingTarget=null;b.homingTime=0;b.reflections=0;b.thrower=p;b.live=true;b.shot=nextShotId++;b.fireLast.set(p.x,1.1+p.jumpY,p.z);b.lock=.2;b.pos.set(p.x,1.1+p.jumpY,p.z);let dir=new THREE.Vector3(target.x-p.x,0,target.z-p.z).normalize();if(dir.lengthSq()<.1)dir.set(0,0,p.team?1:-1);b.vel.copy(dir).multiplyScalar((17+power*14)*p.stats.throwScale);b.vel.y=1.05+power*.4;p.cool=.8+Math.random()*.6;p.wind=0;beep(280+power*350,.13,'triangle');}
 function finish(winner){if(infinityMode)return;phase='over';clearFire();for(const p of players){p.outTime=0;p.superArmed=false;p.catchTime=0;p.blockTime=0;p.jumpY=0;p.jumpV=0;p.jumpCd=0;p.g.position.y=0;}$('returnNotice').hidden=true;charging=false;charge=0;keys={};if(winner!==null)score[winner]++;sync();$('overlay').style.display='flex';document.querySelector('.eyebrow').textContent=`ROUND ${round} COMPLETE · ${score.map((points,i)=>teamNames[i]+' '+points).join(' · ')}`;document.querySelector('h1').innerHTML=winner===null?'ROUND<br><em>DRAW.</em>':winner===0?'COURT<br><em>CONQUERED.</em>':'NEXT<br><em>ROUND.</em>';document.querySelector('.intro p').innerHTML=winner===null?'No team wins this round.':winner===0?'North takes the win. Your court, your rules.':teamNames[winner]+' takes this round.';document.querySelector('.tips').style.display='none';$('start').innerHTML='REMATCH <span>↗</span>';beep(winner===0?700:170,.4);}
 function checkWin(){
   if(infinityMode||trainingMode)return;
@@ -806,7 +816,7 @@ function checkWin(){
   }
 }
 function jump(p){if(!p.alive||p.jumpY>0||p.jumpCd>0)return;p.jumpV=7.4;p.jumpY=.001;p.jumpCd=1.05;beep(370,.09,'triangle',.035)}
-function dodge(p){if(!p.alive||p.dodge>0)return;p.dodge=2.2;p.dash=.24;if(p.move.lengthSq()>.01)p.dir.copy(p.move).normalize();else p.dir.set(p.team?1:-1,0,0);beep(160,.12,'triangle')}
+function dodge(p){if(!p.alive||p.dodge>0)return;p.dodge=p.stats.dodge;p.dash=.24;if(p.move.lengthSq()>.01)p.dir.copy(p.move).normalize();else p.dir.set(p.team?1:-1,0,0);beep(160,.12,'triangle')}
 function catchBall(p){if(p.alive&&p.catchCd<=0){p.catchTime=p.ball?0:.24;p.blockTime=p.ball ? .24 : 0;p.catchCd=1.25;beep(p.ball?650:520,.06)}}
 function reflectShot(b,p){
   const target=b.thrower;removeShotFire(b.shot);
@@ -843,7 +853,7 @@ if(p.cool<=0&&p.target&&(stage!=='range'||Math.hypot(p.target.x-p.x,p.target.z-p
     if(p.superMeter>=100&&!p.superArmed)armSuper(p);
     let t=p.target;throwBall(p,p.throwPlan==='overcharge'?1:.25+Math.random()*.6,{x:t.x+t.move.x*.7+(Math.random()-.5)*3,z:t.z+t.move.z*.7+(Math.random()-.5)*2})}}}else{let candidates=balls.filter(b=>!b.holder&&!b.live&&b.lock<=0&&(stage==='range'||(isCornerCourt()?cornerWeights(b.pos.x,b.pos.z).every((weight,i)=>i===p.team||weight<=cornerLimit()):(p.team?b.pos.z<.8:b.pos.z>-.8))));candidates.sort((a,b)=>Math.hypot(a.pos.x-p.x,a.pos.z-p.z)-Math.hypot(b.pos.x-p.x,b.pos.z-p.z));let b=candidates[0];if(b){p.move.set(b.pos.x-p.x,0,b.pos.z-p.z);if(p.move.length()>.15)p.move.normalize();}else p.move.set((spawnX(p.id)-p.x)*.2,0,((p.team?-6:6)-p.z)*.2)}}
 if(p!==controlled&&!p.networkHuman)steerObstacles(p);
-let speed=p===controlled||p.networkHuman?7.5:4.7;if(p.ball&&p.wind>0)speed*=.45;if(p.networkHuman?p.netCharging:p===controlled&&charging)speed*=.68;const oldX=p.x,oldZ=p.z;if(p.dash>0){p.x+=p.dir.x*20*dt;p.z+=p.dir.z*20*dt}else{p.x+=p.move.x*speed*dt;p.z+=p.move.z*speed*dt}if(isCornerCourt()){
+let speed=p===controlled||p.networkHuman?p.stats.move:4.7*p.stats.move/7.5;if(p.ball&&p.wind>0)speed*=.45;if(p.networkHuman?p.netCharging:p===controlled&&charging)speed*=.68;const oldX=p.x,oldZ=p.z;if(p.dash>0){p.x+=p.dir.x*20*dt;p.z+=p.dir.z*20*dt}else{p.x+=p.move.x*speed*dt;p.z+=p.move.z*speed*dt}if(isCornerCourt()){
   const {fraction}=cornerTravel(oldX,oldZ,p.x,p.z,trainingMode?-1:p.team);
   p.x=oldX+(p.x-oldX)*fraction;p.z=oldZ+(p.z-oldZ)*fraction;
 }else if(stage==='range'){p.x=clamp(p.x,-rangeWidth/2+.6,rangeWidth/2-.6);p.z=clamp(p.z,-rangeLength/2+.6,rangeLength/2-.6);
@@ -1043,12 +1053,14 @@ const reticle=$('firstPersonAim');if(reticle){reticle.hidden=!eyeView||!controll
 if(eyeView&&!controlled.alive){$('returnNotice').hidden=false;$('returnNotice').textContent=phase==='over'?'SIDELINED · ROUND COMPLETE':`SIDELINED · RETURN IN ${controlled.outTime.toFixed(1)}s${phase==='paused'?' · PAUSED':''}`}
 renderer.render(scene,camera);if(eyeView){const auto=renderer.autoClear,shadow=renderer.shadowMap.autoUpdate;renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;renderer.clearDepth();camera.layers.set(1);renderer.render(scene,camera);camera.layers.set(0);renderer.autoClear=auto;renderer.shadowMap.autoUpdate=shadow}controlled.g.visible=bodyVisible;if(held){held.mesh.visible=ballVisible;held.flame.visible=flameVisible}}frame();
 // Read-only match snapshot for diagnostics.
-window.courtside={getState:()=>({trainingMode,camera:{mode:firstPerson?'first':'third',eye:firstPerson&&(phase==='playing'||phase==='paused'||phase==='over'),position:camera.position.toArray(),direction:camera.getWorldDirection(new THREE.Vector3()).toArray(),heldBall:viewBall.visible,arms:viewArms.visible,armsPose,armTeam:controlled.team},stage,teamSize,bajillionMode,infinityMode,throws:throwHistory.slice(),holdTime,explosions:{radius:SUPER_RADIUS,count:explosions.length,total:explosionCount},fire:{count:hazards.length,maxLife:Math.max(0,...hazards.map(h=>h.life))},crowd:{time:crowdReactionTime,eliminatedTeam:crowdLastTeam,reactions:crowdReactionCount,audioReactions:crowdAudioCount,audioNodes:crowdSources.length,north:crowdLastTeam===null?null:crowdLastTeam===0?"boo":"cheer",south:crowdLastTeam===null?null:crowdLastTeam===1?"boo":"cheer"},muted,phase,remaining,sudden,score:[...score],controlled:controlled.id,players:players.map(p=>({team:p.team,id:p.id,cpu:networkReplica&&!p.networkHuman,dummy:p.dummy??null,alive:p.alive,blockTime:p.blockTime,catchTime:p.catchTime,jumpY:p.jumpY,jumpCd:p.jumpCd,superMeter:p.superMeter,superArmed:p.superArmed,throwPlan:p.throwPlan,wind:p.wind,outTime:p.outTime,protection:p.protection,x:p.x,z:p.z,ball:!!p.ball,dodge:p.dodge,catchCd:p.catchCd})),balls:balls.map(b=>({live:b.live,homing:b.homingTarget?{team:b.homingTarget.team,id:b.homingTarget.id}:null,reflections:b.reflections,flaming:b.flaming,superShot:b.superShot,thrower:b.thrower?{team:b.thrower.team,id:b.thrower.id}:null,held:!!b.holder,x:b.pos.x,y:b.pos.y,z:b.pos.z}))})};
+window.courtside={getState:()=>({trainingMode,camera:{mode:firstPerson?'first':'third',eye:firstPerson&&(phase==='playing'||phase==='paused'||phase==='over'),position:camera.position.toArray(),direction:camera.getWorldDirection(new THREE.Vector3()).toArray(),heldBall:viewBall.visible,arms:viewArms.visible,armsPose,armTeam:controlled.team},stage,teamSize,bajillionMode,infinityMode,throws:throwHistory.slice(),holdTime,explosions:{radius:SUPER_RADIUS,count:explosions.length,total:explosionCount},fire:{count:hazards.length,maxLife:Math.max(0,...hazards.map(h=>h.life))},crowd:{time:crowdReactionTime,eliminatedTeam:crowdLastTeam,reactions:crowdReactionCount,audioReactions:crowdAudioCount,audioNodes:crowdSources.length,north:crowdLastTeam===null?null:crowdLastTeam===0?"boo":"cheer",south:crowdLastTeam===null?null:crowdLastTeam===1?"boo":"cheer"},muted,phase,remaining,sudden,score:[...score],controlled:controlled.id,players:players.map(p=>({team:p.team,id:p.id,character:p.character,cpu:networkReplica&&!p.networkHuman,dummy:p.dummy??null,alive:p.alive,blockTime:p.blockTime,catchTime:p.catchTime,jumpY:p.jumpY,jumpCd:p.jumpCd,superMeter:p.superMeter,superArmed:p.superArmed,throwPlan:p.throwPlan,wind:p.wind,outTime:p.outTime,protection:p.protection,x:p.x,z:p.z,ball:!!p.ball,dodge:p.dodge,catchCd:p.catchCd})),balls:balls.map(b=>({live:b.live,homing:b.homingTarget?{team:b.homingTarget.team,id:b.homingTarget.id}:null,reflections:b.reflections,flaming:b.flaming,superShot:b.superShot,thrower:b.thrower?{team:b.thrower.team,id:b.thrower.id}:null,held:!!b.holder,x:b.pos.x,y:b.pos.y,z:b.pos.z}))})};
 
 // The authoritative server and browser replica share one rules implementation.
 const netFields=['networkHuman','alive','lifeId','x','z','jumpY','jumpV','jumpCd','outTime','protection','superMeter','superArmed','catchTime','blockTime','catchCd','dodge','dash','wind','netCharge','netCharging'];
 export const onlineEngine={
- start(stageName='gym',fresh=false,size=1,humans=null,rules={}){
+ start(stageName='gym',fresh=false,size=1,humans=null,rules={},roster=null){
+  onlineCharacters=Array.from({length:([2,3].includes(size)?size:1)*2},(_,index)=>
+    humans?.[index]===false && !roster?.[index] ? null : characterId(roster?.[index]));
   networkReplica=false;teamSize=[2,3].includes(size)?size:1;infinityMode=rules.infinity===true;bajillionMode=rules.bajillion===true;if(fresh){score=Array(teamCount()).fill(0);round=0}switchStage(['triangle','square'].includes(stageName)?'gym':stageName);reset();phase='playing';muted=!!globalThis.__COURTSIDE_SERVER__;
   players.forEach((_,index)=>this.setHuman(index,humans?.[index]??true));
   controlled=players[0];$('overlay').style.display='none';return this.snapshot();
@@ -1069,14 +1081,14 @@ export const onlineEngine={
  },
  step(dt){update(dt)},
  snapshot(){return {round,stage,teamSize,infinityMode,bajillionMode,phase,remaining,sudden,score:[...score],message:$('message').textContent,fireClock,crowd:{count:crowdReactionCount,team:crowdLastTeam},
-  players:players.map(p=>({...Object.fromEntries(netFields.map(k=>[k,p[k]??0])),team:p.team,id:p.id,ball:balls.indexOf(p.ball),rotation:p.g.rotation.y,scale:p.g.scale.toArray(),limbs:p.limbs.map(l=>l.rotation.x),
+  players:players.map(p=>({...Object.fromEntries(netFields.map(k=>[k,p[k]??0])),team:p.team,id:p.id,character:p.character,ball:balls.indexOf(p.ball),rotation:p.g.rotation.y,scale:p.g.scale.toArray(),limbs:p.limbs.map(l=>l.rotation.x),
    pose:[p.visualYaw,p.rig.rotation.x,p.rig.rotation.z,p.rig.position.y,p.rig.scale.y,
     p.limbs[0].rotation.z,p.limbs[1].rotation.z,p.knees[0].rotation.x,p.knees[1].rotation.x]})),
   balls:balls.map(b=>({pos:b.pos.toArray(),vel:b.vel.toArray(),live:b.live,flaming:b.flaming,superShot:b.superShot,holder:players.indexOf(b.holder),owner:players.indexOf(b.thrower),homing:players.indexOf(b.homingTarget)})),
   hazards:hazards.map(h=>({x:h.x,z:h.z,life:h.life,team:h.team,super:h.super})),explosions:explosions.map(f=>({id:f.id,x:f.mesh.position.x,z:f.mesh.position.z,life:f.life}))}},
- beginReplica(team,s){if(!networkReplica)networkSettings={stage,teamSize,infinityMode,bajillionMode};teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;switchStage(s.stage);reset();networkReplica=true;networkRound=-1;controlled=players[team];$('overlay').style.display='none';$('pauseScreen').hidden=true;this.apply(s,team)},
+ beginReplica(team,s){onlineCharacters=s.players.map(p=>p.character==null?null:characterId(p.character));if(!networkReplica)networkSettings={stage,teamSize,infinityMode,bajillionMode};teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;switchStage(s.stage);reset();networkReplica=true;networkRound=-1;controlled=players[team];$('overlay').style.display='none';$('pauseScreen').hidden=true;this.apply(s,team)},
  apply(s,team){
-  if(networkRound!==s.round){teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;reset();controlled=players[team];networkRound=s.round}
+  if(networkRound!==s.round){onlineCharacters=s.players.map(p=>p.character==null?null:characterId(p.character));teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;reset();controlled=players[team];networkRound=s.round}
   networkReplica=true;phase=s.phase;remaining=s.remaining;sudden=s.sudden;score=[...s.score];fireClock=s.fireClock;
   for(let i=0;i<players.length;i++){let p=players[i],v=s.players[i];if(p.alive&&!v.alive)burst(new THREE.Vector3(p.x,1,p.z),p.team?0xff9981:0x89ffcf);for(const k of netFields)p[k]=v[k];p.ball=v.ball<0?null:balls[v.ball];p.g.visible=true;p.g.rotation.y=v.rotation;p.g.scale.fromArray(v.scale);p.renderTarget=new THREE.Vector3(v.x,v.jumpY+(v.dash>0?.18:0),v.z);if(p.g.position.distanceTo(p.renderTarget)>5)p.g.position.copy(p.renderTarget);p.poseTarget=v;p.marker.visible=p===controlled||!p.alive||p.protection>0||p.catchTime>0||p.blockTime>0;p.marker.position.y=.055-v.jumpY;p.marker.material.color.set(!p.alive?0xffd35d:p.blockTime>0?0x8ccfff:p.protection>0?0x6de8ff:0xb8ffdb)}
   for(let i=0;i<balls.length;i++){const b=balls[i],v=s.balls[i];b.pos.fromArray(v.pos);b.vel.fromArray(v.vel);b.live=v.live;b.flaming=v.flaming;b.superShot=v.superShot;b.holder=v.holder<0?null:players[v.holder];b.thrower=v.owner<0?null:players[v.owner];b.homingTarget=v.homing<0?null:players[v.homing];b.mesh.position.copy(b.pos);const blue=b.superShot||b.holder?.superArmed;b.mesh.material=b.flaming?(blue?blueFireMaterial:fireMaterial):gold;b.flame.material=blue?blueFireMaterial:fireMaterial;b.flame.visible=b.flaming;b.flame.position.copy(b.pos).add(new THREE.Vector3(0,.5,0));b.trail.visible=b.live;b.trail.material.color.set(blue?0x79f4ff:0xffdc6c);b.trail.geometry.setFromPoints([b.pos,b.pos.clone().addScaledVector(b.vel,-.065)])}
@@ -1093,7 +1105,7 @@ export const onlineEngine={
   document.querySelector('.playercard small').textContent='ONLINE / '+(controlled.team?'SOUTH':'NORTH');
  },
  aim(){return {x:aim.x,z:aim.z}},
- leave(){networkReplica=false;for(const p of players)p.networkHuman=false;phase='intro';if(networkSettings){const saved=networkSettings;teamSize=saved.teamSize;infinityMode=saved.infinityMode;bajillionMode=saved.bajillionMode;switchStage(saved.stage)}reset();$('overlay').style.display='flex';$('pauseScreen').hidden=true;document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';document.querySelector('.eyebrow').textContent='PICK YOUR MOMENT. TAKE YOUR SHOT.';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='LET’S PLAY <span>↗</span>';document.querySelector('.playercard small').textContent='ON COURT / NORTH';document.querySelectorAll('.size-select').forEach(e=>e.value=String(teamSize));document.querySelectorAll('.infinity-toggle').forEach(e=>e.checked=infinityMode);document.querySelectorAll('.bajillion-toggle').forEach(e=>e.checked=bajillionMode)}
+ leave(){onlineCharacters=null;networkReplica=false;for(const p of players)p.networkHuman=false;phase='intro';if(networkSettings){const saved=networkSettings;teamSize=saved.teamSize;infinityMode=saved.infinityMode;bajillionMode=saved.bajillionMode;switchStage(saved.stage)}reset();$('overlay').style.display='flex';$('pauseScreen').hidden=true;document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';document.querySelector('.eyebrow').textContent='PICK YOUR MOMENT. TAKE YOUR SHOT.';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='LET’S PLAY <span>↗</span>';document.querySelector('.playercard small').textContent='ON COURT / NORTH';document.querySelectorAll('.size-select').forEach(e=>e.value=String(teamSize));document.querySelectorAll('.infinity-toggle').forEach(e=>e.checked=infinityMode);document.querySelectorAll('.bajillion-toggle').forEach(e=>e.checked=bajillionMode)}
 };
 
 // Direct input bridge: mobile and desktop use the same gameplay actions.
