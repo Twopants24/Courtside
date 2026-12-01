@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker} from './characters.js?v=50';
+import {characters,characterId,characterPicker} from './characters.js?v=51';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const $=id=>document.getElementById(id), clamp=THREE.MathUtils.clamp;
@@ -632,7 +632,7 @@ function makePlayer(team,id,character=null){
   marker.rotation.x=-Math.PI/2;marker.position.y=.055;g.add(marker);
   g.position.set(x,0,z);g.rotation.y=team?0:Math.PI;marker.visible=team===0&&id===humanId();
   scene.add(g);
-  return {g,rig,team,id,character,stats:characters[characterId(character)],complexion,limbs,knees,marker,x,z,visualYaw:g.rotation.y,gait:0,pace:0,dodgeLean:0,alive:true,lifeId:0,blockTime:0,jumpY:0,jumpV:0,jumpCd:0,
+  return {g,rig,team,id,character,stats:characters[characterId(character)],complexion,limbs,knees,marker,x,z,visualYaw:g.rotation.y,gait:0,pace:0,runBlend:0,dodgeLean:0,alive:true,lifeId:0,blockTime:0,jumpY:0,jumpV:0,jumpCd:0,
     superMeter:0,superArmed:false,outTime:0,protection:0,ball:null,cool:1+Math.random(),dodge:0,dash:0,
     catchCd:0,catchTime:0,wind:0,throwPose:0,throwPlan:null,navPoint:null,target:null,
     dir:new THREE.Vector3(0,0,-1),move:new THREE.Vector3(),seed:Math.random()*6};
@@ -640,14 +640,21 @@ function makePlayer(team,id,character=null){
 const angleDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
 const blend=(from,to,alpha)=>from+(to-from)*alpha;
 function animatePlayer(p,dx,dz,dt){
-  const rate=1-Math.exp(-dt*18),speed=Math.hypot(dx,dz)/dt;
-  const moving=Math.min(1,speed/6.5);
-  p.pace=blend(p.pace,moving,rate);
-  p.gait=(p.gait+Math.hypot(dx,dz)*1.75)%(Math.PI*2);
+  const rate=1-Math.exp(-dt*18),distance=Math.hypot(dx,dz),speed=distance/dt;
+  const airborne=p.jumpY>.08,rolling=p.dash>0;
+  const grounded=!airborne&&!rolling;
+  const run=clamp((speed-2.8)/(6.4-2.8),0,1);
+  p.pace=blend(p.pace,clamp(speed/2.2,0,1),rate);
+  if(grounded){
+    p.runBlend=blend(p.runBlend,run*run*(3-2*run),rate);
+    // A running cycle covers more ground, so cadence rises without rapid foot shuffling.
+    const cycleDistance=blend(1.95,3.1,p.runBlend);
+    p.gait=(p.gait+distance/cycleDistance*Math.PI*2)%(Math.PI*2);
+  }
 
   // Movement is expressed relative to aim so backpedals and side steps read differently.
   const yaw=p.g.rotation.y,cos=Math.cos(yaw),sin=Math.sin(yaw);
-  const magnitude=Math.max(.001,Math.hypot(dx,dz));
+  const magnitude=Math.max(.001,distance);
   const side=(dx*cos-dz*sin)/magnitude,forward=(dx*sin+dz*cos)/magnitude;
   const defend=p.catchTime>0||p.blockTime>0;
   const acting=defend||p.throwPose>0||!!p.ball;
@@ -655,32 +662,36 @@ function animatePlayer(p,dx,dz,dt){
   p.visualYaw+=angleDelta(p.visualYaw,yaw+turn)*rate;
   p.rig.rotation.y=angleDelta(yaw,p.visualYaw);
 
-  const airborne=p.jumpY>.08,rolling=p.dash>0;
   const tuck=rolling?Math.sin(Math.PI*clamp(1-p.dash/.24,0,1))*.7+.3:0;
   p.dodgeLean=blend(p.dodgeLean,tuck,1-Math.exp(-dt*25));
   const dodgeSide=p.dir.x*cos-p.dir.z*sin,dodgeForward=p.dir.x*sin+p.dir.z*cos;
   const stride=Math.sin(p.gait),lift=Math.cos(p.gait);
-  const weight=airborne||rolling?0:p.pace;
-  p.rig.rotation.x=blend(p.rig.rotation.x,forward*.13*weight+dodgeForward*.58*p.dodgeLean,rate);
-  p.rig.rotation.z=blend(p.rig.rotation.z,-side*.14*weight-dodgeSide*.88*p.dodgeLean,rate);
-  p.rig.position.y=blend(p.rig.position.y,.055*Math.abs(stride)*weight-.08*p.dodgeLean,rate);
+  const weight=grounded?p.pace:0;
+  const strideAngle=blend(.37,.84,p.runBlend);
+  const kneeLift=blend(.36,1.03,p.runBlend);
+  const armSwing=blend(.24,.62,p.runBlend);
+  const lean=blend(.035,.24,p.runBlend);
+  p.rig.rotation.x=blend(p.rig.rotation.x,forward*lean*weight+dodgeForward*.58*p.dodgeLean,rate);
+  p.rig.rotation.z=blend(p.rig.rotation.z,-side*lean*.7*weight-dodgeSide*.88*p.dodgeLean,rate);
+  const rise=blend(.028*Math.abs(lift),.102*Math.abs(stride),p.runBlend);
+  p.rig.position.y=blend(p.rig.position.y,rise*weight-.08*p.dodgeLean,rate);
   p.rig.scale.y=1-.21*p.dodgeLean;
   for(let i=0;i<2;i++){
     const leg=p.limbs[i],legSide=i===0?-1:1;
     const step=stride*legSide;
-    const swing=-step*forward*.64*weight;
+    const swing=-step*forward*strideAngle*weight;
     leg.rotation.x=blend(leg.rotation.x,airborne?-.52:swing-.4*p.dodgeLean,rate);
-    leg.rotation.z=blend(leg.rotation.z,legSide*.06+side*step*.44*weight,rate);
-    p.knees[i].rotation.x=blend(p.knees[i].rotation.x,airborne?.8:Math.max(0,lift*legSide)*.74*weight+.62*p.dodgeLean,rate);
+    leg.rotation.z=blend(leg.rotation.z,legSide*.06+side*step*strideAngle*.68*weight,rate);
+    p.knees[i].rotation.x=blend(p.knees[i].rotation.x,airborne?.8:Math.max(0,lift*legSide)*kneeLift*weight+.62*p.dodgeLean,rate);
   }
   const power=p.networkHuman?Math.min(1,(p.netCharge||0)/1.1):p===controlled?charge:Math.min(1,p.wind/1.1);
-  const left=defend?-1.5:rolling?-.85:-stride*.42*weight;
-  const right=defend?-1.5:p.throwPose>0?-1.55:p.ball?-(.7+power*1.3):rolling?-.85:stride*.42*weight;
+  const left=defend?-1.5:rolling?-.85:-stride*armSwing*weight;
+  const right=defend?-1.5:p.throwPose>0?-1.55:p.ball?-(.7+power*1.3):rolling?-.85:stride*armSwing*weight;
   p.limbs[2].rotation.x=blend(p.limbs[2].rotation.x,left,rate);
   p.limbs[3].rotation.x=blend(p.limbs[3].rotation.x,right,rate);
 }
 function resetPlayerPose(p){
-  p.visualYaw=p.g.rotation.y;p.pace=p.gait=p.dodgeLean=0;
+  p.visualYaw=p.g.rotation.y;p.pace=p.gait=p.runBlend=p.dodgeLean=0;
   p.rig.rotation.set(0,0,0);p.rig.position.y=0;p.rig.scale.y=1;
   p.limbs.forEach((limb,i)=>{limb.rotation.x=0;if(i<2)limb.rotation.z=0});
   p.knees.forEach(knee=>knee.rotation.x=0);
