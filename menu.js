@@ -1,4 +1,4 @@
-import {startCareerMatch} from './game.js?v=66';
+import {startCareerMatch} from './game.js?v=67';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -114,14 +114,24 @@ matchMode.addEventListener('change', updateMode);
 updateMode();
 if (!$('overlay').inert) saveSetup();
 
-const fixtures=[
-  {name:'Rookie Trials',court:'The Gym',stage:'gym',size:1,difficulty:'casual'},
-  {name:'Gauntlet Qualifier',court:'The Gauntlet',stage:'course',size:2,difficulty:'standard'},
-  {name:'Triple Threat',court:'The Triangle',stage:'triangle',size:2,difficulty:'standard'},
-  {name:'Four Corners',court:'The Square',stage:'square',size:2,difficulty:'standard'},
-  {name:'Island Semifinal',court:'Aether Isle',stage:'range',size:3,difficulty:'competitive'},
-  {name:'Stadium Final',court:'The Arena',stage:'arena',size:5,difficulty:'competitive'}
+const chapters=[
+  {name:'Rookie Season',matches:[
+    {name:'Rookie Trials',court:'The Gym',stage:'gym',size:1,difficulty:'casual'},
+    {name:'Gauntlet Qualifier',court:'The Gauntlet',stage:'course',size:2,difficulty:'standard'},
+    {name:'Triple Threat',court:'The Triangle',stage:'triangle',size:2,difficulty:'standard'},
+  ]},
+  {name:'The Playoffs',matches:[
+    {name:'Four Corners',court:'The Square',stage:'square',size:2,difficulty:'standard'},
+    {name:'Island Semifinal',court:'Aether Isle',stage:'range',size:3,difficulty:'competitive'},
+    {name:'Stadium Final',court:'The Arena',stage:'arena',size:5,difficulty:'competitive'}
+  ]},
+  {name:'All-Star Circuit',matches:[
+    {name:'Staircase Showdown',court:'The Staircase',stage:'stairs',size:3,difficulty:'standard'},
+    {name:'Gauntlet Rematch',court:'The Gauntlet',stage:'course',size:5,difficulty:'competitive'},
+    {name:'All-Star Final',court:'The Arena',stage:'arena',size:5,difficulty:'competitive'}
+  ]}
 ];
+const fixtures=chapters.flatMap(chapter=>chapter.matches);
 const careerSave='courtside-career-v1';
 let savedCareer;
 try{savedCareer=JSON.parse(localStorage.getItem(careerSave))}catch{}
@@ -140,35 +150,52 @@ career.innerHTML=`
   </div>
   <p id="careerProgress"></p>
   <p id="careerResult" role="status" hidden></p>
-  <ol id="careerFixtures"></ol>
+  <div id="careerChapters"></div>
 `;
 document.body.append(career);
 let activeFixture=-1;
 const openCareer=(result='')=>{
   const next=record.findIndex(row=>!row.wins);
   const cleared=next===-1?fixtures.length:next;
-  $('careerProgress').textContent=next===-1?'Courtside Champion · season complete':`${cleared} of ${fixtures.length} matches won · win to unlock the next match`;
+  $('careerProgress').textContent=next===-1?'Courtside Champion · all chapters complete':`${chapters.filter(chapter=>chapter.matches.every(fixture=>record[fixtures.indexOf(fixture)].wins)).length} of ${chapters.length} chapters complete · win to unlock the next match`;
   $('careerResult').textContent=result;
   $('careerResult').hidden=!result;
-  $('careerFixtures').replaceChildren(...fixtures.map((fixture,i)=>{
-    const row=document.createElement('li');
-    const btn=document.createElement('button');
-    const locked=i>cleared;
-    btn.type='button';
-    btn.dataset.fixture=String(i);
-    btn.disabled=locked;
-    const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-    btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=66" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
-    btn.onclick=()=>{
-      activeFixture=i;
-      career.close();
-      if(!startCareerMatch(fixture)){activeFixture=-1;openCareer('Return to the main menu to start a career match.')}
-    };
-    row.append(btn);
-    return row;
+  let first=0;
+  $('careerChapters').replaceChildren(...chapters.map((chapter,index)=>{
+    const start=first;
+    first+=chapter.matches.length;
+    const section=document.createElement('section');
+    section.className='career-chapter';
+    const title=document.createElement('h3');
+    title.textContent=`Chapter ${index+1} · ${chapter.name}`;
+    const status=document.createElement('small');
+    const wins=record.slice(start,first).filter(row=>row.wins>0).length;
+    status.textContent=start>cleared?'Locked':wins===chapter.matches.length?'Complete':`${wins}/${chapter.matches.length} won`;
+    const list=document.createElement('ol');
+    list.replaceChildren(...chapter.matches.map((fixture,offset)=>makeCareerRow(fixture,start+offset,cleared)));
+    section.append(title,status,list);
+    return section;
   }));
   if(!career.open)career.showModal();
+  career.querySelector(`button[data-fixture="${Math.min(cleared,fixtures.length-1)}"]`)?.focus();
 };
+function makeCareerRow(fixture,i,cleared){
+  const row=document.createElement('li');
+  const btn=document.createElement('button');
+  const locked=i>cleared;
+  btn.type='button';
+  btn.dataset.fixture=String(i);
+  btn.disabled=locked;
+  const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
+  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=67" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+  btn.onclick=()=>{
+    activeFixture=i;
+    career.close();
+    if(!startCareerMatch(fixture)){activeFixture=-1;openCareer('Return to the main menu to start a career match.')}
+  };
+  row.append(btn);
+  return row;
+}
 $('careerLaunch').onclick=()=>openCareer();
 window.addEventListener('career-result',({detail})=>{
   if(activeFixture<0)return;

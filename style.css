@@ -99,7 +99,7 @@ body.training-playing #trainingTools{display:flex;gap:7px;position:fixed;top:58p
 #overlay .intro[data-court=arena] .intro-setup{--court-image:url('stages/arena.png')}
 #overlay .intro[data-court=course] .intro-setup{--court-image:url('stages/course.png')}
 #overlay .intro[data-court=range] .intro-setup{--court-image:url('stages/range.png')}
-#overlay .intro[data-court=stairs] .intro-setup{--court-image:url('stages/stairs.png?v=66')}
+#overlay .intro[data-court=stairs] .intro-setup{--court-image:url('stages/stairs.png?v=67')}
 .setup-title{margin:0 0 14px;font:800 32px/.95 'Barlow Condensed',sans-serif;color:#f0fff6}
 #overlay .stage-card{border-radius:8px;background:#0b222d;min-width:0}
 #overlay .stage-card[aria-pressed=true]{border-color:#a2f4c8;box-shadow:0 0 0 1px #a2f4c8}
@@ -191,17 +191,21 @@ body[data-ball-state=super] #superFill,body[data-ball-state=super] #overcharge{b
 .career-heading button{min-height:42px;background:#254b50;color:#d7ffee;border-radius:8px;padding:8px 12px}
 #careerProgress,#careerResult{font-size:13px;line-height:1.45}
 #careerResult{background:#184136;border-radius:8px;padding:10px}
-#careerFixtures{list-style:none;display:grid;gap:7px;padding:0;margin:12px 0 0}
-#careerFixtures button{
+#careerChapters{display:grid;gap:18px;margin-top:16px}
+.career-chapter{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:7px 10px}
+.career-chapter h3{margin:0;font:800 23px/1.1 'Barlow Condensed',sans-serif}
+.career-chapter > small{color:#a2f4c8;font-size:12px}
+.career-chapter ol{grid-column:1/-1;list-style:none;display:grid;gap:7px;padding:0;margin:0}
+.career-chapter button{
   display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;
   width:100%;text-align:left;letter-spacing:normal;border-radius:8px;padding:8px;
   background:#173d48;color:#e6fff4;border:1px solid #a2f4c85e;
 }
-#careerFixtures button:disabled{opacity:.56;cursor:default}
-#careerFixtures img{width:56px;height:40px;object-fit:cover;border-radius:5px}
-#careerFixtures strong{display:block;font-size:14px}
-#careerFixtures small{display:block;color:#bad9d8;margin-top:3px;text-transform:capitalize}
-#careerFixtures b{color:#a2f4c8;min-width:37px}
+.career-chapter button:disabled{opacity:.56;cursor:default}
+.career-chapter img{width:56px;height:40px;object-fit:cover;border-radius:5px}
+.career-chapter strong{display:block;font-size:14px}
+.career-chapter small{display:block;color:#bad9d8;margin-top:3px;text-transform:capitalize}
+.career-chapter b{color:#a2f4c8;min-width:37px}
 .career-playing .pause-settings{display:none}
 
 .audio-controls{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
