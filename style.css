@@ -204,6 +204,9 @@ body[data-ball-state=super] #superFill,body[data-ball-state=super] #overcharge{b
 .career-playing .pause-settings{display:none}
 
 .audio-controls{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.support-buff #playerName::after{
+  content:' · BOOSTED';color:#b5ff8a;font-size:.55em;white-space:nowrap;
+}
 [data-music-toggle]{
   background:#17333bba;border:1px solid #ffffff32;color:white;padding:13px 17px;border-radius:5px;
   text-transform:uppercase;white-space:nowrap;

@@ -1,4 +1,4 @@
-import {unlockGameAudio} from './game.js?v=57';
+import {unlockGameAudio} from './game.js?v=58';
 
 // Original loops. Notes are MIDI pitches and each melody slot is half a beat.
 const tracks={
