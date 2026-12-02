@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker} from './characters.js?v=53';
+import {characters,characterId,characterPicker} from './characters.js?v=54';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuSettings={
@@ -1179,6 +1179,7 @@ function roundSummary(s){
   return `${s.outs} outs · ${s.catches} catches · ${s.blocks} blocks · ${s.throws} throws`;
 }
 let lastRoundHud='';
+let lastMusicScene='';
 function updateIncomingWarning(){
   const warning=$('incomingWarning');
   let soonest=.48;
@@ -1196,6 +1197,11 @@ function updateIncomingWarning(){
 }
 function renderRoundHud(){
   if(!document.body)return;
+  const musicScene=stage+'|'+phase;
+  if(musicScene!==lastMusicScene){
+    lastMusicScene=musicScene;
+    window.dispatchEvent(new CustomEvent('court-music',{detail:{stage,phase}}));
+  }
   const s=controlled.roundStats;
   let stats=roundSummary(s);
   if(trainingMode){

@@ -202,3 +202,18 @@ body[data-ball-state=super] #superFill,body[data-ball-state=super] #overcharge{b
 #careerFixtures small{display:block;color:#bad9d8;margin-top:3px;text-transform:capitalize}
 #careerFixtures b{color:#a2f4c8;min-width:37px}
 .career-playing .pause-settings{display:none}
+
+.audio-controls{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+[data-music-toggle]{
+  background:#17333bba;border:1px solid #ffffff32;color:white;padding:13px 17px;border-radius:5px;
+  text-transform:uppercase;white-space:nowrap;
+}
+.match-options [data-music-toggle]{margin-top:8px}
+body.touch-device .audio-controls{
+  position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 48px);
+  right:max(12px,env(safe-area-inset-right));display:grid;gap:4px;
+}
+body.touch-device .audio-controls #sound,
+body.touch-device .audio-controls [data-music-toggle]{
+  position:static;font-size:8px;padding:7px;min-height:29px;
+}
