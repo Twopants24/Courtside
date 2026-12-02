@@ -1,4 +1,4 @@
-import {unlockGameAudio} from './game.js?v=69';
+import {unlockGameAudio} from './game.js?v=70';
 
 // Original loops. Notes are MIDI pitches and each melody slot is half a beat.
 const tracks={
@@ -92,7 +92,7 @@ function updateButtons(){
 }
 function playScene(){
   if(!context||context.state!=='running')return;
-  const key=scene.phase==='playing'||scene.phase==='paused'?scene.stage:'menu';
+  const key=['playing','paused','cinematic'].includes(scene.phase)?scene.stage:'menu';
   const now=context.currentTime;
   master.gain.setTargetAtTime(!enabled||document.hidden?0:scene.phase==='paused'?.045:key==='menu'?.22:.29,now,.085);
   if(!enabled||document.hidden||current?.key===key)return;
