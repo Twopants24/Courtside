@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=65';
+import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=66';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];
@@ -142,6 +142,7 @@ scene.add(rangeStage);rangeStage.visible=false;
 const stairsStart=scene.children.length;
 const galleryHeight=4.48, galleryInner=6.2, galleryEnd=6.3;
 const stairInner=9.1, stairEntrance=14.3, stairRise=.32, stairRun=(stairEntrance-galleryEnd)/14;
+const glassHalfDepth=3.4;
 const stairSurfaces=[];
 const galleryMeshes=[];
 const stairStone=mat(0x293755),stairBase=mat(0x131e35);
@@ -172,6 +173,13 @@ for(const side of [-1,1]){
   }
   box(.12,.035,32,edge,side*12,.02,0);
 }
+const glassFloor={x:0,z:0,w:galleryInner*2,d:glassHalfDepth*2,base:galleryHeight-.2,h:galleryHeight};
+stairSurfaces.push(glassFloor);
+const courtGlass=new THREE.MeshBasicMaterial({color:0x70dfff,transparent:true,opacity:.22,depthWrite:false});
+const glassFrame=new THREE.MeshBasicMaterial({color:0x93e9fb});
+box(glassFloor.w,.2,glassFloor.d,courtGlass,0,galleryHeight-.1,0);
+for(const z of [-glassHalfDepth,glassHalfDepth])box(glassFloor.w,.05,.065,glassFrame,0,galleryHeight-.03,z);
+for(const x of [-3.1,0,3.1])box(.04,.028,glassFloor.d,glassFrame,x,galleryHeight-.035,0);
 sign('THE STAIRCASE',0,5.4,-18,13,1.85);
 const stairsStage=new THREE.Group();
 for(const object of scene.children.slice(stairsStart))stairsStage.add(object);
@@ -205,7 +213,11 @@ function moveOnStairs(p,oldX,oldZ){
 }
 function routeStairBot(p,target){
   if(target.y<galleryHeight){
-    if(p.floorY>=galleryHeight-.01&&Math.abs(target.x)>=galleryInner)return {x:Math.sign(p.x)*(galleryInner-.8),z:p.z};
+    if(p.floorY>=galleryHeight-.01){
+      const x=Math.sign(p.x||1)*(galleryInner-.8);
+      if(Math.abs(p.z)<=glassHalfDepth+.2&&Math.abs(p.x)<galleryInner+1)return {x:p.x,z:Math.sign(p.z||target.z||1)*(glassHalfDepth+.9)};
+      if(Math.abs(target.x)>=galleryInner)return {x,z:p.z};
+    }
     return target;
   }
   if(p.floorY>=galleryHeight-.01)return target;
@@ -238,6 +250,7 @@ const corners=[[0,15],[-11,-10],[11,-10]].map(([x,z])=>[x*triangleScale,z*triang
 const squareRadius=16;
 const squareCorners=[[-16,16],[-16,-16],[16,-16],[16,16]];
 const isCornerCourt=()=>stage==='triangle'||stage==='square';
+const sharedCourt=()=>stage==='range'||stage==='stairs';
 const courtScale=()=>stage==='range'?rangeScale:isCornerCourt()?triangleScale:1;
 const squareCornerShare=.75;
 const squareWeights=(x,z)=>squareCorners.map(([cx,cz])=>.5+(Math.sign(cx)*x+Math.sign(cz)*z)/(4*squareRadius));
@@ -466,7 +479,7 @@ function switchStage(next) {
   scene.fog.color.set(stage==='stairs'?0x293953:stage==='range'?0x25213e:isArena?0x15283e:stage==='course'?0x78958b:0x819eaa);renderer.setClearColor(scene.fog.color);
   sun.color.set(isArena?0xdbeaff:0xfff5da);
   document.querySelectorAll('.stage-select').forEach(select=>select.value=stage);document.querySelectorAll('.stage-card').forEach(card=>card.setAttribute('aria-pressed',String(card.dataset.stage===stage)));
-  $('stageLabel').textContent=stage==='stairs'?'THE STAIRCASE / TWO FLOORS':stage==='range'?"AETHER ISLE / NO MAN’S LAND":stage==='square'?"SQUARE / NO MAN’S LAND":stage==='triangle'?"TRIANGLE / NO MAN’S LAND":isArena?'THE ARENA / STADIUM':stage==='course'?'OBSTACLE COURSE / THE GAUNTLET':'THE GYM / CLASSIC';
+  $('stageLabel').textContent=stage==='stairs'?'THE STAIRCASE / NO MAN’S LAND':stage==='range'?"AETHER ISLE / NO MAN’S LAND":stage==='square'?"SQUARE / NO MAN’S LAND":stage==='triangle'?"TRIANGLE / NO MAN’S LAND":isArena?'THE ARENA / STADIUM':stage==='course'?'OBSTACLE COURSE / THE GAUNTLET':'THE GYM / CLASSIC';
   score=Array(teamCount()).fill(0);round=0;keys={};reset();
   if(phase==='over') {
     phase='intro';document.querySelector('.eyebrow').textContent='NEW STAGE. NEW MATCH.';
@@ -1223,13 +1236,13 @@ if(p.cool<=0&&p.target&&(stage!=='stairs'||Math.abs(p.floorY-p.target.floorY)<2)
   if(p.throwPlan==='overcharge'&&p.wind>=3&&!p.ball.flaming){p.ball.flaming=true;beep(720,.12,'triangle',.035)}
   if(p.wind>=(p.throwPlan==='overcharge'?3.12:cpu.windup)){
     if(p.superMeter>=100&&!p.superArmed)armSuper(p);
-    let t=p.target;throwBall(p,p.throwPlan==='overcharge'?1:.25+Math.random()*.6,{y:playerHeight(t)+1,x:t.x+t.move.x*.7+(Math.random()-.5)*3*cpu.aimSpread,z:t.z+t.move.z*.7+(Math.random()-.5)*2*cpu.aimSpread})}}}else{let candidates=balls.filter(b=>!b.holder&&!b.live&&b.lock<=0&&(stage==='range'||(isCornerCourt()?cornerWeights(b.pos.x,b.pos.z).every((weight,i)=>i===p.team||weight<=cornerLimit()):(p.team?b.pos.z<.8:b.pos.z>-.8))));candidates.sort((a,b)=>Math.hypot(a.pos.x-p.x,a.pos.z-p.z)-Math.hypot(b.pos.x-p.x,b.pos.z-p.z));let b=candidates[0];if(b){const target=stage==='stairs'?routeStairBot(p,b.pos):b.pos;p.move.set(target.x-p.x,0,target.z-p.z);if(p.move.length()>.15)p.move.normalize();}else p.move.set((spawnX(p.id)-p.x)*.2,0,((p.team?-6:6)-p.z)*.2)}}
+    let t=p.target;throwBall(p,p.throwPlan==='overcharge'?1:.25+Math.random()*.6,{y:playerHeight(t)+1,x:t.x+t.move.x*.7+(Math.random()-.5)*3*cpu.aimSpread,z:t.z+t.move.z*.7+(Math.random()-.5)*2*cpu.aimSpread})}}}else{let candidates=balls.filter(b=>!b.holder&&!b.live&&b.lock<=0&&(sharedCourt()||(isCornerCourt()?cornerWeights(b.pos.x,b.pos.z).every((weight,i)=>i===p.team||weight<=cornerLimit()):(p.team?b.pos.z<.8:b.pos.z>-.8))));candidates.sort((a,b)=>Math.hypot(a.pos.x-p.x,a.pos.z-p.z)-Math.hypot(b.pos.x-p.x,b.pos.z-p.z));let b=candidates[0];if(b){const target=stage==='stairs'?routeStairBot(p,b.pos):b.pos;p.move.set(target.x-p.x,0,target.z-p.z);if(p.move.length()>.15)p.move.normalize();}else p.move.set((spawnX(p.id)-p.x)*.2,0,((p.team?-6:6)-p.z)*.2)}}
 if(p!==controlled&&!p.networkHuman)steerObstacles(p);
 let speed=p===controlled||p.networkHuman?p.stats.move:4.7*p.stats.move/7.5*cpu.move;if(hasSupportBuff(p))speed*=supportAura.move;if(p.ball&&p.wind>0)speed*=.45;if(p.networkHuman?p.netCharging:p===controlled&&charging)speed*=.68;const oldX=p.x,oldZ=p.z;if(p.dash>0){p.x+=p.dir.x*20*dt;p.z+=p.dir.z*20*dt}else{p.x+=p.move.x*speed*dt;p.z+=p.move.z*speed*dt}if(isCornerCourt()){
   const {fraction}=cornerTravel(oldX,oldZ,p.x,p.z,trainingMode?-1:p.team);
   p.x=oldX+(p.x-oldX)*fraction;p.z=oldZ+(p.z-oldZ)*fraction;
 }else if(stage==='range'){p.x=clamp(p.x,-rangeWidth/2+.6,rangeWidth/2-.6);p.z=clamp(p.z,-rangeLength/2+.6,rangeLength/2-.6);
-}else if(trainingMode){p.x=clamp(p.x,-11.3,11.3);p.z=clamp(p.z,-15.3,15.3);
+}else if(trainingMode||stage==='stairs'){p.x=clamp(p.x,-11.3,11.3);p.z=clamp(p.z,-15.3,15.3);
 }else{p.x=clamp(p.x,-11.3,11.3);p.z=clamp(p.z,p.team?-15.3:.48,p.team?-.48:15.3);}
 resolveObstacles(p);if(stage==='stairs')moveOnStairs(p,oldX,oldZ);p.g.position.set(p.x,playerHeight(p)+(p.dash>0?.18:0),p.z);p.marker.position.y=.055-p.jumpY-(p.dash>0?.18:0);let tx=p.networkHuman?p.netAim.x:p===controlled?aim.x:p.target?.x??p.x,tz=p.networkHuman?p.netAim.z:p===controlled?aim.z:p.team?10:-10;p.g.rotation.y=Math.atan2(tx-p.x,tz-p.z);p.marker.visible=p===controlled||p.catchTime>0||p.blockTime>0||p.wind>.1||p.protection>0;p.marker.material.color.set(p.protection>0?0x6de8ff:p.blockTime>0?0x8ccfff:p.catchTime>0?0xffffff:p.throwPlan==='overcharge'&&p.wind>1.1?0xff793d:p.wind>.1?0xffca56:0xb8ffdb);p.marker.scale.setScalar(p.protection>0?1.2+Math.sin(performance.now()*.012)*.15:p.wind>0?1+Math.min(1,p.wind/3):1);animatePlayer(p,p.x-oldX,p.z-oldZ,dt);
 }
@@ -1490,7 +1503,7 @@ function intersectAimSurface(target){
   let nearest=Infinity;
   if(ray.ray.intersectPlane(plane,target))nearest=target.distanceToSquared(ray.ray.origin);
   for(const surface of stairSurfaces){
-    if(surface.mesh?.material.transparent)continue;
+    if(surface.mesh?.material.transparent||(surface===glassFloor&&controlled.floorY===0&&insideObstacle(controlled.x,controlled.z,glassFloor,0)))continue;
     plane.constant=-.9-surface.h;
     if(ray.ray.intersectPlane(plane,stairAimPoint)&&insideObstacle(stairAimPoint.x,stairAimPoint.z,surface,0)){
       const distance=stairAimPoint.distanceToSquared(ray.ray.origin);
