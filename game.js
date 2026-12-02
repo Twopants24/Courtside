@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,supportAura} from './characters.js?v=58';
+import {characters,characterId,characterPicker,supportAura} from './characters.js?v=59';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];
@@ -939,12 +939,21 @@ function reset(){clearCrowd();clearFire();for(let p of players){scene.remove(p.g
  controlled=makePlayer(0,humanId(),soloCharacter);controlled.superMeter=100;players.push(controlled);
  for(let i=0;i<practiceRoles.length;i++)players.push(makeDummy(i));
 }else{
- for(let t=0;t<teamCount();t++)for(let i=0;i<teamSize;i++){
-  const cpuCharacter=cpuRoster[(i+t+Math.max(0,round))%cpuRoster.length];
-  const character=onlineCharacters
-    ? onlineCharacters[players.length]??cpuCharacter
-    : t===0&&i===humanId()?soloCharacter:cpuCharacter;
-  players.push(makePlayer(t,i,character));
+ for(let team=0;team<teamCount();team++){
+  const picks=onlineCharacters
+    ? onlineCharacters.slice(team*teamSize,(team+1)*teamSize)
+    : Array.from({length:teamSize},(_,slot)=>team===0&&slot===humanId()?soloCharacter:null);
+  const reservedSupport=picks.indexOf('support');
+  let hasSupport=reservedSupport!==-1;
+  for(let slot=0;slot<teamSize;slot++){
+    const rotation=slot+team+Math.max(0,round);
+    let character=picks[slot]??cpuRoster[rotation%cpuRoster.length];
+    if(character==='support'&&slot!==reservedSupport){
+      if(hasSupport||teamSize===1)character=cpuRoster[rotation%(cpuRoster.length-1)];
+      else hasSupport=true;
+    }
+    players.push(makePlayer(team,slot,character));
+  }
  }
  controlled=players[humanId()];
 }
