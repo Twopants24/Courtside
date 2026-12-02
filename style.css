@@ -220,3 +220,31 @@ body.touch-device .audio-controls #sound,
 body.touch-device .audio-controls [data-music-toggle]{
   position:static;font-size:8px;padding:7px;min-height:29px;
 }
+
+#healthHud {
+  margin: .25rem 0 .45rem;
+  color: #b8ffdb;
+}
+
+#healthHud label {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  font-size: .65rem;
+}
+
+#healthMeter {
+  display: block;
+  width: 100%;
+  height: .4rem;
+  margin-top: .25rem;
+  border: 0;
+  border-radius: .25rem;
+  overflow: hidden;
+  appearance: none;
+  background: #263a38;
+}
+
+#healthMeter::-webkit-progress-bar { background: #263a38; }
+#healthMeter::-webkit-progress-value { background: #78ebb0; }
+#healthMeter::-moz-progress-bar { background: #78ebb0; }

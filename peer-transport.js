@@ -1,5 +1,5 @@
 import './node_modules/peerjs/dist/peerjs.min.js';
-import {characterId} from './characters.js?v=60';
+import {characterId} from './characters.js?v=61';
 const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(4)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n&31]).join('');
 // An optional same-origin endpoint can supply short-lived TURN credentials.
 async function iceConfig() {
@@ -24,13 +24,13 @@ async function iceConfig() {
 export class DuelPeer {
  constructor(command){
   this.readyState=0;this.host=command.type==='create';this.customCode=this.host&&!!command.code;this.code=this.host?(command.code||roomCode()):command.code;
-  this.stage=command.stage||'gym';this.capacity=[2,4,6].includes(command.capacity)?command.capacity:4;this.mode='waiting';this.started=false;this.rules={infinity:false,bajillion:false};this.rulesRevision=0;this.ready=Array(this.capacity).fill(false);this.seats=Array.from({length:this.capacity},()=>({conn:null,token:null,expiry:null}));this.closed=false;this.codeAttempts=0;
+  this.stage=command.stage||'gym';this.capacity=[2,4,6].includes(command.capacity)?command.capacity:4;this.mode='waiting';this.started=false;this.rules={infinity:false,bajillion:false,health:false};this.rulesRevision=0;this.ready=Array(this.capacity).fill(false);this.seats=Array.from({length:this.capacity},()=>({conn:null,token:null,expiry:null}));this.closed=false;this.codeAttempts=0;
   this.character=characterId(command.character);
   this.seats[0].character=this.character;
   iceConfig().then(config=>{if(!this.closed){this.config=config;this.openPeer()}});
  }
  openPeer(){
-  this.peer=new window.Peer(this.host?'courtside-v59-'+this.code:undefined,{debug:0,config:this.config});
+  this.peer=new window.Peer(this.host?'courtside-v61-'+this.code:undefined,{debug:0,config:this.config});
   this.peer.on('open',()=>{this.readyState=1;this.onopen?.()});
   this.peer.on('connection',c=>this.accept(c));
   this.peer.on('disconnected',()=>{if(!this.closed)setTimeout(()=>{if(!this.closed&&this.peer.disconnected)this.peer.reconnect()},1000)});
@@ -115,7 +115,7 @@ export class DuelPeer {
  }
  send(raw){if(this.closed)return;let m;try{m=JSON.parse(raw)}catch{return}
   if(m.type==='create'&&this.host){
-   this.worker=new Worker(new URL('./peer-simulation.js?v=60',import.meta.url),{type:'module'});
+   this.worker=new Worker(new URL('./peer-simulation.js?v=61',import.meta.url),{type:'module'});
    this.worker.onerror=()=>{this.remote({type:'ended',message:'The host simulation stopped.'});this.emit({type:'ended',message:'The match could not start. Refresh and create a new room.'});this.close()};
    this.worker.onmessage=e=>{const m=e.data;if(m.type!=='state')return;this.state=m.state;if(m.state.phase==='playing')this.starting=false;if(m.state.phase==='over'&&this.mode==='playing'&&!this.starting){this.mode='over';this.ready.fill(false);this.room()}this.emit(m);this.remote(m)};
    this.emit({type:'joined',code:this.code,player:0,team:0,token:crypto.randomUUID()});this.room();return;
@@ -124,7 +124,7 @@ export class DuelPeer {
   if(this.host)this.command(0,m);else this.remote(m);
  }
  join(token,attempt=1){
-  const conn=this.peer.connect('courtside-v59-'+this.code,{reliable:true,serialization:'json'});
+  const conn=this.peer.connect('courtside-v61-'+this.code,{reliable:true,serialization:'json'});
   if(!conn){
    this.emit({type:'error',message:'The matchmaking connection dropped. Check your internet connection and tap Join again.'});
    this.close();return;
@@ -175,8 +175,8 @@ export class DuelPeer {
   }
   if(m.type==='rules'){
    if(team!==0||this.started)return;
-   const rules={infinity:m.infinity===true,bajillion:m.bajillion===true};
-   if(rules.infinity===this.rules.infinity&&rules.bajillion===this.rules.bajillion)return;
+   const rules={infinity:m.infinity===true,bajillion:m.bajillion===true,health:m.health===true};
+   if(rules.infinity===this.rules.infinity&&rules.bajillion===this.rules.bajillion&&rules.health===this.rules.health)return;
    this.rules=rules;this.rulesRevision++;this.ready.fill(false);
    this.room();return;
   }
