@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=62';
+import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=63';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];
@@ -675,6 +675,36 @@ function addPlayerBody(g,team,id,character){
 }
 const auraGeometry=new THREE.RingGeometry(.965,1,64);
 const auraMaterial=new THREE.MeshBasicMaterial({color:0xb5ff8a,transparent:true,opacity:.72,depthWrite:false,side:THREE.DoubleSide});
+const healthBarWidth=1.4;
+const healthBarGeometry=new THREE.PlaneGeometry(1,1);
+healthBarGeometry.userData.shared=true;
+const healthBarTrack=new THREE.MeshBasicMaterial({color:0x18232f});
+const healthBarColors=[0x63f1ca,0xff8c81,0xffd35d,0xcaa5ff].map(color=>new THREE.MeshBasicMaterial({color}));
+function addHealthBar(player){
+  const group=new THREE.Group();
+  group.position.y=2.52;
+  const track=new THREE.Mesh(healthBarGeometry,healthBarTrack);
+  track.scale.set(healthBarWidth+.12,.24,1);
+  const fill=new THREE.Mesh(healthBarGeometry,healthBarColors[player.team]);
+  fill.scale.y=.14;
+  fill.position.z=.009;
+  group.add(track,fill);
+  player.g.add(group);
+  return {group,fill};
+}
+function updateHealthBars(active,eyeView){
+  for(const player of players){
+    const visible=healthMode&&active&&player.alive&&(!eyeView||player!==controlled);
+    if(!player.healthBar&&!visible)continue;
+    const {group,fill}=player.healthBar??=addHealthBar(player);
+    group.visible=visible;
+    if(!visible)continue;
+    const fraction=clamp(player.health/player.maxHealth,0,1);
+    fill.scale.x=healthBarWidth*fraction;
+    fill.position.x=(fill.scale.x-healthBarWidth)*.5;
+    group.quaternion.copy(player.g.quaternion).invert().multiply(camera.quaternion);
+  }
+}
 function makePlayer(team,id,character=null){
   const [x,z]=spawnPoint(team,id),g=new THREE.Group();
   const rig=new THREE.Group();rig.rotation.order='YXZ';g.add(rig);
@@ -1347,6 +1377,7 @@ let active=phase==='playing'||phase==='paused',eyeView=firstPerson&&(active||pha
  updateAuraVisuals(active);
 const fov=eyeView?80:52;if(camera.fov!==fov){camera.fov=fov;camera.near=eyeView?.04:.1;camera.updateProjectionMatrix()}
 if(eyeView){const body=controlled.g.position,yaw=viewYaw();camera.position.set(body.x,body.y+1.65,body.z);camera.lookAt(body.x-Math.sin(yaw)*Math.cos(lookPitch),body.y+1.65+Math.sin(lookPitch),body.z-Math.cos(yaw)*Math.cos(lookPitch))}else{let dest=stage==='range'?(active?new THREE.Vector3(controlled.x*.55,18,controlled.z+(controlled.team?-20:20)):new THREE.Vector3(23,24,36)):isCornerCourt()?new THREE.Vector3(0,27,29).multiplyScalar(triangleScale):active?new THREE.Vector3(controlled.alive?controlled.x*.35:0,18,controlled.alive?controlled.z+(controlled.team?-19:19):(controlled.team?-28:28)):new THREE.Vector3(13,21,30);if(cameraWasEye||cameraSnap)camera.position.copy(dest);else camera.position.lerp(dest,1-Math.exp(-dt*3));camera.lookAt(stage==='range'&&active?controlled.x*.78:isCornerCourt()?0:active&&controlled.alive?controlled.x*.2:0,0,isCornerCourt()?0:active&&controlled.alive?controlled.z+(controlled.team?8:-8):0)}
+updateHealthBars(active,eyeView);
 cameraWasEye=eyeView;cameraSnap=false;document.body?.classList.toggle('first-person-view',eyeView);
 aimFromView(aim);if(touchEnabled){if(touchAutoAim){const target=players.filter(p=>p.alive&&p.team!==controlled.team).sort((a,b)=>Math.hypot(a.x-controlled.x,a.z-controlled.z)-Math.hypot(b.x-controlled.x,b.z-controlled.z))[0];aim.set(target?.x??0,0,target?.z??(controlled.team?9:-9))}else if(touchAim)aim.copy(touchAim)}aim.x=clamp(aim.x,-12*courtScale(),12*courtScale());aim.z=clamp(aim.z,-16*courtScale(),16*courtScale());aimRing.position.set(aim.x,.06,aim.z);aimRing.visible=active&&controlled.alive;aimLine.visible=active&&!!controlled.ball;if(aimLine.visible){aimLine.geometry.setFromPoints([new THREE.Vector3(controlled.x,.08,controlled.z),new THREE.Vector3(aim.x,.08,aim.z)]);aimLine.computeLineDistances()}if(networkReplica){
   if(phase==='playing'){fireClock+=dt;updateExplosions(dt)}
