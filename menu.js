@@ -1,4 +1,4 @@
-import {startCareerMatch} from './game.js?v=67';
+import {startCareerMatch} from './game.js?v=68';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -73,47 +73,6 @@ rules.innerHTML = '<summary>How to play</summary>';
 rules.append(copy.querySelector('.tips'));
 copy.append(rules);
 
-const picks = [setup.querySelector('.size-select'), $('soloCharacter'), $('cpuDifficulty')];
-let preferences;
-try {
-  preferences = JSON.parse(localStorage.getItem('courtside-setup') || '{}');
-} catch {}
-function saveSetup() {
-  const stage = setup.querySelector('.stage-card[aria-pressed="true"]')?.dataset.stage;
-  intro.dataset.court = stage || 'gym';
-  try {
-    localStorage.setItem('courtside-setup', JSON.stringify({
-      stage, size:picks[0].value, character:picks[1].value, difficulty:picks[2].value
-    }));
-  } catch {}
-}
-for (const [index, key] of ['size','character','difficulty'].entries()) {
-  const select = picks[index];
-  if ([...select.options].some(option => option.value === preferences?.[key])) {
-    select.value = preferences[key];
-    select.dispatchEvent(new Event('change'));
-  }
-  select.addEventListener('change', saveSetup);
-}
-// An invite may already have made the setup menu inert. Leave the current
-// room's stage to the host when that happens.
-if (!$('overlay').inert) {
-  const previous = [...setup.querySelectorAll('.stage-card')]
-    .find(card => card.dataset.stage === preferences?.stage);
-  previous?.click();
-}
-setup.querySelectorAll('.stage-card').forEach(card => card.addEventListener('click', saveSetup));
-function updateMode() {
-  const training = matchMode.value === 'training';
-  $('quickTraining').hidden = training;
-  picks[0].closest('label').hidden = training;
-  difficulty.hidden = training;
-  $('start').textContent = training ? 'Start Training ↗' : 'Play Solo ↗';
-}
-matchMode.addEventListener('change', updateMode);
-updateMode();
-if (!$('overlay').inert) saveSetup();
-
 const chapters=[
   {name:'Rookie Season',matches:[
     {name:'Rookie Trials',court:'The Gym',stage:'gym',size:1,difficulty:'casual'},
@@ -140,6 +99,55 @@ const record=fixtures.map((_,i)=>{
   return {wins:Number.isSafeInteger(rounds?.wins)&&rounds.wins>0?rounds.wins:0,
     attempts:Number.isSafeInteger(rounds?.attempts)&&rounds.attempts>0?rounds.attempts:0};
 });
+const careerComplete=()=>record.every(row=>row.wins>0);
+const legendOption=$('soloCharacter').querySelector('option[value="legend"]');
+function unlockLegend(){
+  legendOption.disabled=false;
+  legendOption.textContent='Courtside Legend';
+}
+if(careerComplete())unlockLegend();
+
+const picks = [setup.querySelector('.size-select'), $('soloCharacter'), $('cpuDifficulty')];
+let preferences;
+try {
+  preferences = JSON.parse(localStorage.getItem('courtside-setup') || '{}');
+} catch {}
+function saveSetup() {
+  const stage = setup.querySelector('.stage-card[aria-pressed="true"]')?.dataset.stage;
+  intro.dataset.court = stage || 'gym';
+  try {
+    localStorage.setItem('courtside-setup', JSON.stringify({
+      stage, size:picks[0].value, character:picks[1].value, difficulty:picks[2].value
+    }));
+  } catch {}
+}
+for (const [index, key] of ['size','character','difficulty'].entries()) {
+  const select = picks[index];
+  if ([...select.options].some(option => !option.disabled && option.value === preferences?.[key])) {
+    select.value = preferences[key];
+    select.dispatchEvent(new Event('change'));
+  }
+  select.addEventListener('change', saveSetup);
+}
+// An invite may already have made the setup menu inert. Leave the current
+// room's stage to the host when that happens.
+if (!$('overlay').inert) {
+  const previous = [...setup.querySelectorAll('.stage-card')]
+    .find(card => card.dataset.stage === preferences?.stage);
+  previous?.click();
+}
+setup.querySelectorAll('.stage-card').forEach(card => card.addEventListener('click', saveSetup));
+function updateMode() {
+  const training = matchMode.value === 'training';
+  $('quickTraining').hidden = training;
+  picks[0].closest('label').hidden = training;
+  difficulty.hidden = training;
+  $('start').textContent = training ? 'Start Training ↗' : 'Play Solo ↗';
+}
+matchMode.addEventListener('change', updateMode);
+updateMode();
+if (!$('overlay').inert) saveSetup();
+
 const career=document.createElement('dialog');
 career.id='careerBoard';
 career.setAttribute('aria-labelledby','careerTitle');
@@ -149,6 +157,7 @@ career.innerHTML=`
     <form method="dialog"><button type="submit">Close</button></form>
   </div>
   <p id="careerProgress"></p>
+  <p id="careerReward"></p>
   <p id="careerResult" role="status" hidden></p>
   <div id="careerChapters"></div>
 `;
@@ -158,6 +167,7 @@ const openCareer=(result='')=>{
   const next=record.findIndex(row=>!row.wins);
   const cleared=next===-1?fixtures.length:next;
   $('careerProgress').textContent=next===-1?'Courtside Champion · all chapters complete':`${chapters.filter(chapter=>chapter.matches.every(fixture=>record[fixtures.indexOf(fixture)].wins)).length} of ${chapters.length} chapters complete · win to unlock the next match`;
+  $('careerReward').textContent=careerComplete()?'Courtside Legend unlocked · equip it in Character':'Win all nine matches to unlock Courtside Legend.';
   $('careerResult').textContent=result;
   $('careerResult').hidden=!result;
   let first=0;
@@ -187,7 +197,7 @@ function makeCareerRow(fixture,i,cleared){
   btn.dataset.fixture=String(i);
   btn.disabled=locked;
   const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=67" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=68" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
   btn.onclick=()=>{
     activeFixture=i;
     career.close();
@@ -202,10 +212,13 @@ window.addEventListener('career-result',({detail})=>{
   const fixture=fixtures[activeFixture],row=record[activeFixture];
   activeFixture=-1;
   if(!detail.played){openCareer('Match left. Pick it again to retry.');return}
+  const wasComplete=careerComplete();
   row.attempts++;
   if(detail.won)row.wins++;
   let saveNotice='';
   try{localStorage.setItem(careerSave,JSON.stringify(record))}catch{saveNotice=' Progress is saved for this visit only.'}
+  const unlocked=careerComplete()&&!wasComplete;
+  if(unlocked)unlockLegend();
   const {outs,catches,blocks}=detail.stats;
-  openCareer(`${fixture.name} · ${detail.won?'Won':'Try again'} · Outs ${outs} · Catches ${catches} · Blocks ${blocks}.${saveNotice}`);
+  openCareer(`${fixture.name} · ${detail.won?'Won':'Try again'} · Outs ${outs} · Catches ${catches} · Blocks ${blocks}.${unlocked?' Courtside Legend unlocked!':''}${saveNotice}`);
 });
