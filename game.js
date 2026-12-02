@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=69';
+import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=70';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];
@@ -9,7 +9,7 @@ const cpuSettings={
   competitive:{move:1.15,aimSpread:.55,reaction:4.6,windup:.38}
 };
 let soloCpu=cpuSettings.standard;
-let careerMatch=null;
+let careerMatch=null,bossScene=null;
 const $=id=>document.getElementById(id), clamp=THREE.MathUtils.clamp;
 const renderer=new THREE.WebGLRenderer({canvas:$('game'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.setClearColor(0x819eaa);
 const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x819eaa,45,95);const camera=new THREE.PerspectiveCamera(52,1,.1,150);
@@ -1065,7 +1065,8 @@ export function startCareerMatch(fixture){
   document.body.classList.add('career-playing');
   $('pauseScreen').hidden=true;
   $('start').click();
-  message(careerMatch.bossHealth?'FINAL BOSS · CATCHES DEAL DAMAGE':fixture.name.toUpperCase()+' · WIN TO ADVANCE',3);
+  if(careerMatch.bossHealth)playBossScene(false);
+  else message(fixture.name.toUpperCase()+' · WIN TO ADVANCE',3);
   return true;
 }
 function endCareerMatch(winner){
@@ -1165,6 +1166,9 @@ function eliminate(p,credit=null) {
   }
   p.superArmed=false;p.netCharging=false;p.netCharge=0;p.netKeys={};p.netMove=null;
   if(!trainingMode)reactCrowd(p.team);
+  if(careerMatch?.bossHealth&&p.team===1){
+    careerMatch.bossDefeat={position:p.g.position.clone(),yaw:p.g.rotation.y};
+  }
   const hitPosition = new THREE.Vector3(p.x,p.floorY+1,p.z);
   p.alive=false;p.health=0;p.outTime=trainingMode?2:5;p.protection=0;
   if(p.character==='support')p.auraRadius=supportAura.start;
@@ -1196,7 +1200,9 @@ function throwBall(p,power,target){if(!p.alive||!p.ball)return;let b=p.ball;if(p
   const travel=Math.max(.15,Math.hypot(target.x-p.x,target.z-p.z)/Math.hypot(b.vel.x,b.vel.z));
   b.vel.y=clamp(((Number.isFinite(target.y)?target.y:1)-b.pos.y)/travel+2.5*travel,-4,6);
 }p.cool=.8+Math.random()*.6;p.wind=0;beep(280+power*350,.13,'triangle');}
-function finish(winner){if(infinityMode)return;phase='over';clearFire();for(const p of players){p.outTime=0;p.superArmed=false;p.catchTime=0;p.blockTime=0;p.jumpY=0;p.jumpV=0;p.jumpCd=0;p.g.position.y=p.floorY;}$('returnNotice').hidden=true;charging=false;charge=0;keys={};if(winner!==null)score[winner]++;sync();$('overlay').style.display='flex';document.querySelector('.eyebrow').textContent=`ROUND ${round} COMPLETE · ${score.map((points,i)=>teamNames[i]+' '+points).join(' · ')}`;document.querySelector('h1').innerHTML=winner===null?'ROUND<br><em>DRAW.</em>':winner===0?'COURT<br><em>CONQUERED.</em>':'NEXT<br><em>ROUND.</em>';document.querySelector('.intro p').innerHTML=winner===null?'No team wins this round.':winner===0?'North takes the win. Your court, your rules.':teamNames[winner]+' takes this round.';document.querySelector('.tips').style.display='none';$('start').innerHTML='REMATCH <span>↗</span>';beep(winner===0?700:170,.4);if(careerMatch)endCareerMatch(winner);}
+function finish(winner){if(infinityMode)return;
+if(winner===0&&careerMatch?.bossDefeat&&!careerMatch.defeatShown){playBossScene(true);return}
+phase='over';clearFire();for(const p of players){p.outTime=0;p.superArmed=false;p.catchTime=0;p.blockTime=0;p.jumpY=0;p.jumpV=0;p.jumpCd=0;p.g.position.y=p.floorY;}$('returnNotice').hidden=true;charging=false;charge=0;keys={};if(winner!==null)score[winner]++;sync();$('overlay').style.display='flex';document.querySelector('.eyebrow').textContent=`ROUND ${round} COMPLETE · ${score.map((points,i)=>teamNames[i]+' '+points).join(' · ')}`;document.querySelector('h1').innerHTML=winner===null?'ROUND<br><em>DRAW.</em>':winner===0?'COURT<br><em>CONQUERED.</em>':'NEXT<br><em>ROUND.</em>';document.querySelector('.intro p').innerHTML=winner===null?'No team wins this round.':winner===0?'North takes the win. Your court, your rules.':teamNames[winner]+' takes this round.';document.querySelector('.tips').style.display='none';$('start').innerHTML='REMATCH <span>↗</span>';beep(winner===0?700:170,.4);if(careerMatch)endCareerMatch(winner);}
 function checkWin(){
   if(infinityMode||trainingMode)return;
   const counts=Array(teamCount()).fill(0);
@@ -1408,7 +1414,7 @@ const aimRing=new THREE.Mesh(new THREE.RingGeometry(.35,.43,32),new THREE.MeshBa
 function resize(){const width=document.documentElement?.clientWidth||innerWidth,height=document.documentElement?.clientHeight||innerHeight;renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix()}window.addEventListener('resize',resize);resize();
 function pause(){if(networkReplica){window.dispatchEvent(new Event('online-pause'));return}if(phase==='playing'){phase='paused';for(const p of players){p.blockTime=0;p.catchTime=0}stopCrowdAudio();message('PAUSED · PRESS ESC OR RESUME',100);$('pause').innerHTML='▶ RESUME';$('pauseScreen').hidden=false;charging=false;charge=0;holdTime=0;controlled.superArmed=false;if(controlled.ball)extinguish(controlled.ball);keys={}}else if(phase==='paused'){phase='playing';$('pauseScreen').hidden=true;$('game').focus();message('BACK IN PLAY',1);$('pause').innerHTML='Ⅱ <span>PAUSE</span>'}sync()}
 $('start').onclick=()=>{reset();keys={};cameraSnap=true;phase='playing';sync();$('game').focus();$('overlay').style.display='none';beep(650,.12);message(trainingMode?'TRAINING · F FOR INCOMING SHOT · R TO RESET':'GAME ON · COLLECT A BALL',3)};$('pause').onclick=pause;$('resume').onclick=pause;$('sound').onclick=()=>{muted=!muted;if(muted)stopCrowdAudio();else beep(520,.12);$('sound').textContent=muted?'SOUND OFF':'SOUND ON'};
-window.addEventListener('keydown',e=>{if(networkReplica)return;if(e.code!=='Escape'&&e.target.closest?.('button,select,input,summary'))return;if(['Space','ShiftLeft','ShiftRight','KeyW','KeyA','KeyS','KeyD'].includes(e.code))e.preventDefault();if(e.code==='Escape'&&!e.repeat)pause();keys[e.code]=true;if(phase==='playing'&&!e.repeat){if(e.code==='Space')jump(controlled);if(e.code==='ShiftLeft'||e.code==='ShiftRight')dodge(controlled);if(e.code==='KeyE')catchBall(controlled);if(e.code==='KeyQ')armSuper(controlled);if(trainingMode&&e.code==='KeyF')feedPracticeShot();if(trainingMode&&e.code==='KeyR')resetPractice()}});window.addEventListener('keyup',e=>{if(!networkReplica)keys[e.code]=false});window.addEventListener('blur',()=>{if(networkReplica)return;keys={};if(phase==='playing')pause()});window.addEventListener('mousemove',e=>{mouse.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1)});$('game').addEventListener('mousedown',e=>{if(networkReplica)return;if(e.button===0&&phase==='playing'&&controlled.ball){charging=true;charge=controlled.superArmed?1:0;holdTime=controlled.superArmed?3:0}});window.addEventListener('mouseup',e=>{if(networkReplica)return;if(e.button===0&&charging){if(phase==='playing')throwBall(controlled,charge,aim);charging=false;charge=0;holdTime=0}});window.addEventListener('contextmenu',e=>e.preventDefault());
+window.addEventListener('keydown',e=>{if(networkReplica)return;if(bossScene){if(e.code==='Escape'&&!e.repeat){e.preventDefault();closeBossScene()}return}if(e.code!=='Escape'&&e.target.closest?.('button,select,input,summary'))return;if(['Space','ShiftLeft','ShiftRight','KeyW','KeyA','KeyS','KeyD'].includes(e.code))e.preventDefault();if(e.code==='Escape'&&!e.repeat)pause();keys[e.code]=true;if(phase==='playing'&&!e.repeat){if(e.code==='Space')jump(controlled);if(e.code==='ShiftLeft'||e.code==='ShiftRight')dodge(controlled);if(e.code==='KeyE')catchBall(controlled);if(e.code==='KeyQ')armSuper(controlled);if(trainingMode&&e.code==='KeyF')feedPracticeShot();if(trainingMode&&e.code==='KeyR')resetPractice()}});window.addEventListener('keyup',e=>{if(!networkReplica)keys[e.code]=false});window.addEventListener('blur',()=>{if(networkReplica)return;keys={};if(phase==='playing')pause()});window.addEventListener('mousemove',e=>{mouse.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1)});$('game').addEventListener('mousedown',e=>{if(networkReplica)return;if(e.button===0&&phase==='playing'&&controlled.ball){charging=true;charge=controlled.superArmed?1:0;holdTime=controlled.superArmed?3:0}});window.addEventListener('mouseup',e=>{if(networkReplica)return;if(e.button===0&&charging){if(phase==='playing')throwBall(controlled,charge,aim);charging=false;charge=0;holdTime=0}});window.addEventListener('contextmenu',e=>e.preventDefault());
 reset();camera.position.set(13,21,30);let accumulator=0;
 const viewBall=new THREE.Mesh(new THREE.SphereGeometry(.105,16,12),gold);viewBall.position.set(.28,-.23,-.62);viewBall.visible=false;camera.add(viewBall);scene.add(camera);
 // Camera-space arms are allocated once and rendered in a separate depth pass.
@@ -1530,7 +1536,71 @@ function intersectAimSurface(target){
   return nearest<Infinity?target:null;
 }
 function aimFromView(target){ray.setFromCamera(mouse,camera);if(!intersectAimSurface(target)||ray.ray.direction.y>=-.015||target.distanceTo(camera.position)>40*courtScale()){target.copy(camera.position).addScaledVector(ray.ray.direction,30);target.y=stage==='stairs'?clamp(target.y,.9,galleryHeight+1):.9}target.x=clamp(target.x,-12*courtScale(),12*courtScale());target.z=clamp(target.z,-16*courtScale(),16*courtScale());return target}
-function frame(){requestAnimationFrame(frame);let dt=Math.min(clock.getDelta(),.05);accumulator+=dt;while(accumulator>=1/120){if(!networkReplica)update(1/120);accumulator-=1/120}
+function playBossScene(defeated){
+  const boss=players[1];
+  if(defeated){
+    careerMatch.defeatShown=true;
+    boss.g.position.copy(careerMatch.bossDefeat.position);
+    boss.g.rotation.y=careerMatch.bossDefeat.yaw;
+    boss.g.scale.setScalar(1);
+    boss.marker.visible=false;
+    clearFire();
+  }
+  bossScene={boss,defeated,elapsed:0,duration:defeated?3.25:3.75,reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+  phase='cinematic';
+  keys={};
+  charging=false;
+  document.body.classList.add('boss-cinematic');
+  $('bossSceneTag').textContent=defeated?'CAREER COMPLETE':'THE ARENA · FINAL CHALLENGE';
+  $('bossSceneTitle').textContent=defeated?'Boss defeated':'The Final Boss';
+  $('bossSceneDetail').textContent=defeated?'COURTSIDE CHAMPION':'1,000 HP · NO TIME LIMIT';
+  $('bossScene').hidden=false;
+  $('skipBossScene').focus();
+  beep(defeated?440:85,.4,'triangle');
+}
+function closeBossScene(){
+  if(!bossScene)return;
+  const {defeated}=bossScene;
+  bossScene=null;
+  $('bossScene').hidden=true;
+  document.body.classList.remove('boss-cinematic');
+  cameraSnap=true;
+  phase='playing';
+  if(defeated)finish(0);
+  else{
+    sync();
+    message('FINAL BOSS · CATCHES DEAL DAMAGE',3);
+    $('game').focus();
+  }
+}
+$('skipBossScene').onclick=closeBossScene;
+function renderBossScene(dt){
+  const {boss,defeated,duration,reducedMotion}=bossScene;
+  bossScene.elapsed+=dt;
+  const elapsed=bossScene.elapsed;
+  const progress=reducedMotion?1:clamp(elapsed/duration,0,1);
+  const point=boss.g.position;
+  const angle=boss.g.rotation.y+blend(.85,.12,progress);
+  const distance=blend(8,4.7,progress);
+  camera.fov=44;
+  camera.updateProjectionMatrix();
+  camera.position.set(point.x+Math.sin(angle)*distance,point.y+blend(3.5,2.1,progress),point.z+Math.cos(angle)*distance);
+  if(defeated){
+    const kneel=clamp(progress*2,0,1);
+    boss.rig.position.y=-.47*kneel;
+    boss.rig.rotation.x=.29*kneel;
+    boss.knees[0].rotation.x=boss.knees[1].rotation.x=.85*kneel;
+    boss.limbs[2].rotation.x=boss.limbs[3].rotation.x=0;
+  }
+  camera.lookAt(point.x,point.y+(defeated?1.0:1.42),point.z);
+  aimLine.visible=false;
+  aimRing.visible=false;
+  animateCrowd(dt);
+  drawFire();
+  renderer.render(scene,camera);
+  if(elapsed>=duration)closeBossScene();
+}
+function frame(){requestAnimationFrame(frame);let dt=Math.min(clock.getDelta(),.05);if(bossScene){renderBossScene(dt);return}accumulator+=dt;while(accumulator>=1/120){if(!networkReplica)update(1/120);accumulator-=1/120}
 if(networkReplica)for(const p of players){if(p.renderTarget)p.g.position.lerp(p.renderTarget,1-Math.exp(-dt*22));copyReplicaPose(p,dt)}
 let active=phase==='playing'||phase==='paused',eyeView=firstPerson&&(active||phase==='over');
  updateAuraVisuals(active);
