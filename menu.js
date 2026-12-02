@@ -1,4 +1,4 @@
-import {startCareerMatch} from './game.js?v=68';
+import {startCareerMatch} from './game.js?v=69';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -90,7 +90,8 @@ const chapters=[
     {name:'All-Star Final',court:'The Arena',stage:'arena',size:5,difficulty:'competitive'}
   ]}
 ];
-const fixtures=chapters.flatMap(chapter=>chapter.matches);
+const bossFixture={name:'The Final Boss',court:'The Arena',stage:'arena',size:1,difficulty:'competitive',bossHealth:1000};
+const fixtures=[...chapters.flatMap(chapter=>chapter.matches),bossFixture];
 const careerSave='courtside-career-v1';
 let savedCareer;
 try{savedCareer=JSON.parse(localStorage.getItem(careerSave))}catch{}
@@ -99,7 +100,7 @@ const record=fixtures.map((_,i)=>{
   return {wins:Number.isSafeInteger(rounds?.wins)&&rounds.wins>0?rounds.wins:0,
     attempts:Number.isSafeInteger(rounds?.attempts)&&rounds.attempts>0?rounds.attempts:0};
 });
-const careerComplete=()=>record.every(row=>row.wins>0);
+const careerComplete=()=>record.slice(0,-1).every(row=>row.wins>0);
 const legendOption=$('soloCharacter').querySelector('option[value="legend"]');
 function unlockLegend(){
   legendOption.disabled=false;
@@ -166,12 +167,12 @@ let activeFixture=-1;
 const openCareer=(result='')=>{
   const next=record.findIndex(row=>!row.wins);
   const cleared=next===-1?fixtures.length:next;
-  $('careerProgress').textContent=next===-1?'Courtside Champion · all chapters complete':`${chapters.filter(chapter=>chapter.matches.every(fixture=>record[fixtures.indexOf(fixture)].wins)).length} of ${chapters.length} chapters complete · win to unlock the next match`;
+  $('careerProgress').textContent=next===-1?'Courtside Champion · final boss defeated':careerComplete()?'All chapters complete · final boss unlocked':`${chapters.filter(chapter=>chapter.matches.every(fixture=>record[fixtures.indexOf(fixture)].wins)).length} of ${chapters.length} chapters complete · win to unlock the next match`;
   $('careerReward').textContent=careerComplete()?'Courtside Legend unlocked · equip it in Character':'Win all nine matches to unlock Courtside Legend.';
   $('careerResult').textContent=result;
   $('careerResult').hidden=!result;
   let first=0;
-  $('careerChapters').replaceChildren(...chapters.map((chapter,index)=>{
+  const sections=chapters.map((chapter,index)=>{
     const start=first;
     first+=chapter.matches.length;
     const section=document.createElement('section');
@@ -185,7 +186,17 @@ const openCareer=(result='')=>{
     list.replaceChildren(...chapter.matches.map((fixture,offset)=>makeCareerRow(fixture,start+offset,cleared)));
     section.append(title,status,list);
     return section;
-  }));
+  });
+  const finale=document.createElement('section');
+  finale.className='career-chapter career-finale';
+  const heading=document.createElement('h3');
+  heading.textContent='Final Boss';
+  const status=document.createElement('small');
+  status.textContent=!careerComplete()?'Finish Chapter 3':record[first].wins?'Defeated':'Unlocked';
+  const list=document.createElement('ol');
+  list.append(makeCareerRow(bossFixture,first,cleared));
+  finale.append(heading,status,list);
+  $('careerChapters').replaceChildren(...sections,finale);
   if(!career.open)career.showModal();
   career.querySelector(`button[data-fixture="${Math.min(cleared,fixtures.length-1)}"]`)?.focus();
 };
@@ -197,7 +208,7 @@ function makeCareerRow(fixture,i,cleared){
   btn.dataset.fixture=String(i);
   btn.disabled=locked;
   const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=68" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=69" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
   btn.onclick=()=>{
     activeFixture=i;
     career.close();
