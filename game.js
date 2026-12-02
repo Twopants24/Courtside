@@ -1,7 +1,8 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker} from './characters.js?v=56';
+import {characters,characterId,characterPicker} from './characters.js?v=57';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
+const cpuRoster=['sprinter','powerhouse','acrobat','allrounder'];
 const cpuSettings={
   casual:{move:.82,aimSpread:1.65,reaction:1.2,windup:.85},
   standard:{move:1,aimSpread:1,reaction:3,windup:.52},
@@ -910,7 +911,10 @@ function reset(){clearCrowd();clearFire();for(let p of players){scene.remove(p.g
  for(let i=0;i<practiceRoles.length;i++)players.push(makeDummy(i));
 }else{
  for(let t=0;t<teamCount();t++)for(let i=0;i<teamSize;i++){
-  const character=onlineCharacters ? onlineCharacters[players.length] : t===0&&i===humanId()?soloCharacter:null;
+  const cpuCharacter=cpuRoster[(i+t+Math.max(0,round))%cpuRoster.length];
+  const character=onlineCharacters
+    ? onlineCharacters[players.length]??cpuCharacter
+    : t===0&&i===humanId()?soloCharacter:cpuCharacter;
   players.push(makePlayer(t,i,character));
  }
  controlled=players[humanId()];
