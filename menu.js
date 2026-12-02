@@ -1,4 +1,4 @@
-import {startCareerMatch} from './game.js?v=61';
+import {startCareerMatch} from './game.js?v=62';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -158,7 +158,7 @@ const openCareer=(result='')=>{
     btn.dataset.fixture=String(i);
     btn.disabled=locked;
     const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-    btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=61" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+    btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=62" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
     btn.onclick=()=>{
       activeFixture=i;
       career.close();
