@@ -1,4 +1,4 @@
-import {unlockGameAudio} from './game.js?v=63';
+import {unlockGameAudio} from './game.js?v=64';
 
 // Original loops. Notes are MIDI pitches and each melody slot is half a beat.
 const tracks={
@@ -6,6 +6,7 @@ const tracks={
   gym:{name:'Hardwood Hustle',bpm:112,roots:[40,40,43,45],lead:[64,67,0,69,0,67,64,62],wave:'funk',beat:'1011'},
   arena:{name:'Under the Lights',bpm:138,roots:[42,38,45,40],lead:[78,0,81,78,85,0,83,81],wave:'synth',beat:'1111'},
   course:{name:'Obstacle Run',bpm:126,roots:[43,46,41,48],lead:[67,0,70,0,73,72,0,70],wave:'pluck',beat:'1101'},
+  stairs:{name:'Step Up',bpm:132,roots:[41,44,46,48],lead:[65,68,70,72,0,70,75,72],wave:'synth',beat:'1101'},
   triangle:{name:'Triple Threat',bpm:116,roots:[47,50,45,42],lead:[71,74,78,0,76,74,0,69],wave:'keys',beat:'1001',beats:3},
   square:{name:'Four Corners',bpm:122,roots:[36,39,41,38],lead:[60,0,63,65,0,63,0,58],wave:'synth',beat:'1010'},
   range:{name:'Above the Clouds',bpm:118,roots:[50,45,47,43],lead:[74,81,0,78,85,0,83,81],wave:'pluck',beat:'1010'}
