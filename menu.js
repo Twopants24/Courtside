@@ -1,4 +1,4 @@
-import {startCareerMatch} from './game.js?v=53';
+import {startCareerMatch} from './game.js?v=54';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -32,6 +32,11 @@ difficulty.className = 'stage-picker';
 difficulty.innerHTML = 'SOLO CPU DIFFICULTY<select id="cpuDifficulty"><option value="casual">Casual</option><option value="standard" selected>Standard</option><option value="competitive">Competitive</option></select>';
 options.prepend(difficulty);
 setup.append(options);
+const musicOption = document.createElement('button');
+musicOption.type = 'button';
+musicOption.setAttribute('data-music-toggle', '');
+musicOption.textContent = 'Music on';
+options.append(musicOption);
 setup.querySelector('.desktop')?.remove();
 const recap = document.createElement('p');
 recap.id = 'roundRecap';
@@ -153,7 +158,7 @@ const openCareer=(result='')=>{
     btn.dataset.fixture=String(i);
     btn.disabled=locked;
     const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-    btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=53" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+    btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=54" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
     btn.onclick=()=>{
       activeFixture=i;
       career.close();
