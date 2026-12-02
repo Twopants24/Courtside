@@ -1,3 +1,5 @@
+import {unlockGameAudio} from './game.js?v=55';
+
 // Original loops. Notes are MIDI pitches and each melody slot is half a beat.
 const tracks={
   menu:{name:'Tip-Off',bpm:98,roots:[45,41,48,43],lead:[69,0,72,76,0,74,72,0],wave:'keys',beat:'1010'},
@@ -60,7 +62,7 @@ function compose(ctx,track){
 
 let enabled=true;
 try{enabled=localStorage.getItem('courtside-music')!=='off'}catch{}
-let context,master,current,request=0,scene={stage:'gym',phase:'intro'};
+let context,master,current,scene={stage:'gym',phase:'intro'};
 const buffers=new Map();
 const buttons=[...document.querySelectorAll('[data-music-toggle]')];
 function updateButtons(){
@@ -95,18 +97,15 @@ function playScene(){
   document.body.dataset.musicTrack=key;
 }
 function unlock(){
-  if(!enabled)return;
-  const Audio=window.AudioContext||window.webkitAudioContext;
-  if(!Audio)return;
-  context??=new Audio();
+  try{context=unlockGameAudio()}catch{return}
+  if(!context)return;
   if(!master){
     master=context.createGain();
     master.gain.value=0;
     master.connect(context.destination);
     context.addEventListener('statechange',playScene);
   }
-  const next=++request;
-  context.resume().then(()=>{if(next===request)playScene()}).catch(()=>{});
+  playScene();
 }
 for(const button of buttons)button.addEventListener('click',()=>{
   enabled=!enabled;
@@ -115,9 +114,11 @@ for(const button of buttons)button.addEventListener('click',()=>{
   if(enabled)unlock();else playScene();
 });
 const gesture=event=>{
-  if(!event.isTrusted||event.target.closest?.('[data-music-toggle]'))return;
+  if(!event.isTrusted)return;
   if(context?.state!=='running')unlock();
 };
+document.addEventListener('pointerup',gesture,true);
+document.addEventListener('touchend',gesture,true);
 document.addEventListener('click',gesture,true);
 document.addEventListener('keydown',gesture,true);
 document.addEventListener('visibilitychange',playScene);

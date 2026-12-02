@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker} from './characters.js?v=54';
+import {characters,characterId,characterPicker} from './characters.js?v=55';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuSettings={
@@ -269,9 +269,9 @@ function clearCrowd() {
 }
 function playCrowdAudio(eliminatedTeam) {
   stopCrowdAudio();
-  if(muted)return;
+  if(muted||audio?.state!=='running')return;
   try {
-    audio??=new AudioContext();audio.resume();const now=audio.currentTime;
+    const now=audio.currentTime;
     // One bounded pair of crowd voices: home fans on the left, away fans on the right.
     for(let team=0;team<2;team++) {
       const cheer=team!==eliminatedTeam, gain=audio.createGain(), pan=audio.createStereoPanner();
@@ -490,7 +490,41 @@ function viewMovement(x,z){
 let touchEnabled=false,touchAutoAim=true,touchMove=null,touchAim=null;
 let players=[],balls=[],particles=[],controlled,phase='intro',remaining=120,sudden=false,score=[0,0],round=0,charge=0,charging=false,keys={},mouse=new THREE.Vector2(0,0),aim=new THREE.Vector3(0,0,-7),msgTime=0,muted=false,audio,activeBeeps=0;
 const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),-.9),clock={last:performance.now(),getDelta(){let now=performance.now(),dt=(now-this.last)/1000;this.last=now;return dt}};
-function beep(freq=300,duration=.08,type='sine',volume=.06){if(muted||activeBeeps>=16)return;try{audio??=new AudioContext();audio.resume();let o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);o.frequency.exponentialRampToValueAtTime(freq*.55,audio.currentTime+duration);g.gain.setValueAtTime(volume,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);o.connect(g).connect(audio.destination);activeBeeps++;o.onended=()=>{activeBeeps--;o.disconnect();g.disconnect()};o.start();o.stop(audio.currentTime+duration)}catch{}}
+const soundEvents=[];
+let soundSequence=0,lastRemoteSound=0,resumingAudio;
+export function unlockGameAudio(){
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)return;
+  audio??=new Audio();
+  if(audio.state!=='running'&&!resumingAudio){
+    resumingAudio=audio.resume().finally(()=>{resumingAudio=undefined});
+    resumingAudio.catch(()=>{});
+  }
+  return audio;
+}
+function beep(freq=300,duration=.08,type='sine',volume=.06){
+  if(globalThis.__COURTSIDE_SERVER__){
+    soundEvents.push([++soundSequence,freq,duration,type,volume]);
+    if(soundEvents.length>12)soundEvents.shift();
+    return;
+  }
+  if(muted||activeBeeps>=16||!audio)return;
+  if(audio.state!=='running'){
+    resumingAudio?.then(()=>beep(freq,duration,type,volume),()=>{});
+    return;
+  }
+  const now=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();
+  o.type=type;
+  o.frequency.setValueAtTime(freq,now);
+  o.frequency.exponentialRampToValueAtTime(freq*.55,now+duration);
+  g.gain.setValueAtTime(volume,now);
+  g.gain.exponentialRampToValueAtTime(.001,now+duration);
+  o.connect(g);
+  g.connect(audio.destination);
+  activeBeeps++;
+  o.onended=()=>{activeBeeps--;o.disconnect();g.disconnect()};
+  o.start(now);o.stop(now+duration);
+}
 function message(s,t=2){$('message').textContent=s;msgTime=t}
 const jerseyTextures=new Map(),jerseyPrints=new Map();
 const jerseyMaterials=[0,1,2,3].map(team=>({shirt:new THREE.MeshStandardMaterial({color:[0x249f95,0xf47f68,0xf4bc4e,0xad83e8][team],roughness:.85}),trim:new THREE.MeshStandardMaterial({color:team?0x4d2932:0xffedbc,roughness:.85})}));
@@ -1130,7 +1164,7 @@ for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.life-=dt;p.m.positio
 const aimRing=new THREE.Mesh(new THREE.RingGeometry(.35,.43,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,side:THREE.DoubleSide}));aimRing.rotation.x=-Math.PI/2;scene.add(aimRing);const aimLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineDashedMaterial({color:0xffffff,transparent:true,opacity:.35,dashSize:.35,gapSize:.25}));scene.add(aimLine);
 function resize(){const width=document.documentElement?.clientWidth||innerWidth,height=document.documentElement?.clientHeight||innerHeight;renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix()}window.addEventListener('resize',resize);resize();
 function pause(){if(networkReplica){window.dispatchEvent(new Event('online-pause'));return}if(phase==='playing'){phase='paused';for(const p of players){p.blockTime=0;p.catchTime=0}stopCrowdAudio();message('PAUSED · PRESS ESC OR RESUME',100);$('pause').innerHTML='▶ RESUME';$('pauseScreen').hidden=false;charging=false;charge=0;holdTime=0;controlled.superArmed=false;if(controlled.ball)extinguish(controlled.ball);keys={}}else if(phase==='paused'){phase='playing';$('pauseScreen').hidden=true;$('game').focus();message('BACK IN PLAY',1);$('pause').innerHTML='Ⅱ <span>PAUSE</span>'}sync()}
-$('start').onclick=()=>{reset();keys={};cameraSnap=true;phase='playing';$('game').focus();$('overlay').style.display='none';beep(650,.12);message(trainingMode?'TRAINING · F FOR INCOMING SHOT · R TO RESET':'GAME ON · COLLECT A BALL',3)};$('pause').onclick=pause;$('resume').onclick=pause;$('sound').onclick=()=>{muted=!muted;if(muted)stopCrowdAudio();$('sound').textContent=muted?'SOUND OFF':'SOUND ON'};
+$('start').onclick=()=>{reset();keys={};cameraSnap=true;phase='playing';$('game').focus();$('overlay').style.display='none';beep(650,.12);message(trainingMode?'TRAINING · F FOR INCOMING SHOT · R TO RESET':'GAME ON · COLLECT A BALL',3)};$('pause').onclick=pause;$('resume').onclick=pause;$('sound').onclick=()=>{muted=!muted;if(muted)stopCrowdAudio();else beep(520,.12);$('sound').textContent=muted?'SOUND OFF':'SOUND ON'};
 window.addEventListener('keydown',e=>{if(networkReplica)return;if(e.code!=='Escape'&&e.target.closest?.('button,select,input,summary'))return;if(['Space','ShiftLeft','ShiftRight','KeyW','KeyA','KeyS','KeyD'].includes(e.code))e.preventDefault();if(e.code==='Escape'&&!e.repeat)pause();keys[e.code]=true;if(phase==='playing'&&!e.repeat){if(e.code==='Space')jump(controlled);if(e.code==='ShiftLeft'||e.code==='ShiftRight')dodge(controlled);if(e.code==='KeyE')catchBall(controlled);if(e.code==='KeyQ')armSuper(controlled);if(trainingMode&&e.code==='KeyF')feedPracticeShot();if(trainingMode&&e.code==='KeyR')resetPractice()}});window.addEventListener('keyup',e=>{if(!networkReplica)keys[e.code]=false});window.addEventListener('blur',()=>{if(networkReplica)return;keys={};if(phase==='playing')pause()});window.addEventListener('mousemove',e=>{mouse.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1)});$('game').addEventListener('mousedown',e=>{if(networkReplica)return;if(e.button===0&&phase==='playing'&&controlled.ball){charging=true;charge=controlled.superArmed?1:0;holdTime=controlled.superArmed?3:0}});window.addEventListener('mouseup',e=>{if(networkReplica)return;if(e.button===0&&charging){if(phase==='playing')throwBall(controlled,charge,aim);charging=false;charge=0;holdTime=0}});window.addEventListener('contextmenu',e=>e.preventDefault());
 reset();camera.position.set(13,21,30);let accumulator=0;
 const viewBall=new THREE.Mesh(new THREE.SphereGeometry(.105,16,12),gold);viewBall.position.set(.28,-.23,-.62);viewBall.visible=false;camera.add(viewBall);scene.add(camera);
@@ -1280,14 +1314,19 @@ export const onlineEngine={
   if(action==='up'&&p.netCharging){if(p.ball)throwBall(p,Math.min(1,p.netCharge/1.1),p.netAim);p.netCharging=false;p.netCharge=0}
  },
  step(dt){update(dt)},
- snapshot(){return {round,stage,teamSize,infinityMode,bajillionMode,phase,remaining,sudden,score:[...score],message:$('message').textContent,fireClock,crowd:{count:crowdReactionCount,team:crowdLastTeam},
+ snapshot(){return {round,stage,teamSize,infinityMode,bajillionMode,phase,remaining,sudden,score:[...score],message:$('message').textContent,fireClock,soundEvents:soundEvents.slice(),crowd:{count:crowdReactionCount,team:crowdLastTeam},
   players:players.map(p=>({...Object.fromEntries(netFields.map(k=>[k,p[k]??0])),team:p.team,id:p.id,character:p.character,roundStats:p.roundStats,ball:balls.indexOf(p.ball),rotation:p.g.rotation.y,scale:p.g.scale.toArray(),limbs:p.limbs.map(l=>l.rotation.x),
    pose:[p.visualYaw,p.rig.rotation.x,p.rig.rotation.z,p.rig.position.y,p.rig.scale.y,
     p.limbs[0].rotation.z,p.limbs[1].rotation.z,p.knees[0].rotation.x,p.knees[1].rotation.x]})),
   balls:balls.map(b=>({pos:b.pos.toArray(),vel:b.vel.toArray(),live:b.live,flaming:b.flaming,superShot:b.superShot,holder:players.indexOf(b.holder),owner:players.indexOf(b.thrower),homing:players.indexOf(b.homingTarget)})),
   hazards:hazards.map(h=>({x:h.x,z:h.z,life:h.life,team:h.team,super:h.super})),explosions:explosions.map(f=>({id:f.id,x:f.mesh.position.x,z:f.mesh.position.z,life:f.life}))}},
- beginReplica(team,s){onlineCharacters=s.players.map(p=>p.character==null?null:characterId(p.character));if(!networkReplica)networkSettings={stage,teamSize,infinityMode,bajillionMode};teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;switchStage(s.stage);reset();networkReplica=true;networkRound=-1;controlled=players[team];$('overlay').style.display='none';$('pauseScreen').hidden=true;this.apply(s,team)},
+ beginReplica(team,s){lastRemoteSound=s.soundEvents?.at(-1)?.[0]??0;onlineCharacters=s.players.map(p=>p.character==null?null:characterId(p.character));if(!networkReplica)networkSettings={stage,teamSize,infinityMode,bajillionMode};teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;switchStage(s.stage);reset();networkReplica=true;networkRound=-1;controlled=players[team];$('overlay').style.display='none';$('pauseScreen').hidden=true;this.apply(s,team)},
  apply(s,team){
+  for(const [id,...sound] of s.soundEvents||[]){
+    if(id<=lastRemoteSound)continue;
+    lastRemoteSound=id;
+    beep(...sound);
+  }
   if(networkRound!==s.round){onlineCharacters=s.players.map(p=>p.character==null?null:characterId(p.character));teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;reset();controlled=players[team];networkRound=s.round}
   networkReplica=true;phase=s.phase;remaining=s.remaining;sudden=s.sudden;score=[...s.score];fireClock=s.fireClock;
   for(let i=0;i<players.length;i++){let p=players[i],v=s.players[i];if(p.alive&&!v.alive)burst(new THREE.Vector3(p.x,1,p.z),p.team?0xff9981:0x89ffcf);for(const k of netFields)p[k]=v[k];if(v.roundStats)p.roundStats=v.roundStats;p.ball=v.ball<0?null:balls[v.ball];p.g.visible=true;p.g.rotation.y=v.rotation;p.g.scale.fromArray(v.scale);p.renderTarget=new THREE.Vector3(v.x,v.jumpY+(v.dash>0?.18:0),v.z);if(p.g.position.distanceTo(p.renderTarget)>5)p.g.position.copy(p.renderTarget);p.poseTarget=v;p.marker.visible=p===controlled||!p.alive||p.protection>0||p.catchTime>0||p.blockTime>0;p.marker.position.y=.055-v.jumpY;p.marker.material.color.set(!p.alive?0xffd35d:p.blockTime>0?0x8ccfff:p.protection>0?0x6de8ff:0xb8ffdb)}
