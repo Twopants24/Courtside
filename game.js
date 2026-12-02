@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=67';
+import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=68';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];
@@ -646,6 +646,8 @@ function beep(freq=300,duration=.08,type='sine',volume=.06){
 function message(s,t=2){$('message').textContent=s;msgTime=t}
 const jerseyTextures=new Map(),jerseyPrints=new Map();
 const jerseyMaterials=[0,1,2,3].map(team=>({shirt:new THREE.MeshStandardMaterial({color:[0x249f95,0xf47f68,0xf4bc4e,0xad83e8][team],roughness:.85}),trim:new THREE.MeshStandardMaterial({color:team?0x4d2932:0xffedbc,roughness:.85})}));
+const legendJersey={shirt:new THREE.MeshStandardMaterial({color:0xb77c14,roughness:.65}),trim:mat(0x24233d)};
+function playerJersey(team,character){return character==='legend'?legendJersey:jerseyMaterials[team]}
 function jerseyTexture(team,id){
   const key=team+':'+id;if(jerseyTextures.has(key))return jerseyTextures.get(key);
   const c=document.createElement('canvas');c.width=256;c.height=320;const ctx=c.getContext('2d');
@@ -691,7 +693,7 @@ function addPlayerBody(g,team,id,character){
   const look=character ? characters[character].look : (team*2+id)%playerSkin.length;
   const complexion=playerSkin[look],skinColor=complexion.color;
   const hair=playerHair[look];
-  const {shirt,trim}=jerseyMaterials[team];
+  const {shirt,trim}=playerJersey(team,character);
   const jersey=shirt.color,accent=trim.color,shorts=0x20283a;
   const style=character??'standard';
   const broad=character==='powerhouse';
@@ -712,9 +714,10 @@ function addPlayerBody(g,team,id,character){
     }
     oval(skinColor,0,1.879,.195,.038,.051,.047);
     oval(0x763f39,0,1.811,.185,.06,.015,.012);
-    if(character==='allrounder'){
+    if(character==='allrounder'||character==='legend'){
       oval(hair,-.07,2.098,.058,.192,.104,.158);
       oval(hair,-.162,2.04,.106,.078,.083,.119);
+      if(character==='legend')tube(0xffdf72,0,2.027,-.018,.237,.047,.226);
     }
     if(character==='support'){
       oval(hair,0,2.10,-.13,.15,.14,.16);
@@ -835,7 +838,7 @@ function makePlayer(team,id,character=null){
     aura.visible=false;
     scene.add(aura);
   }
-  const stats=characters[characterId(character)];
+  const stats=characters[characterId(character,true)];
   const maxHealth=stats.maxHealth??defaultHealth;
   return {g,rig,team,id,character,stats,maxHealth,complexion,limbs,knees,marker,x,z,visualYaw:g.rotation.y,gait:0,pace:0,runBlend:0,dodgeLean:0,alive:true,floorY:0,health:maxHealth,nextFireHit:0,lifeId:0,blockTime:0,jumpY:0,jumpV:0,jumpCd:0,
     aura,auraRadius:character==='support'?supportAura.start:0,
@@ -1029,7 +1032,7 @@ if($('matchMode'))$('matchMode').onchange=event=>selectMatchMode(event.target.va
 if(!globalThis.__COURTSIDE_SERVER__){
   const picker=characterPicker('soloCharacter');
   $('matchMode').parentElement.parentElement.after(picker.label);
-  picker.select.addEventListener('change',()=>{soloCharacter=characterId(picker.select.value)});
+  picker.select.addEventListener('change',()=>{soloCharacter=characterId(picker.select.value,!picker.select.selectedOptions[0]?.disabled)});
 }
 if($('trainingFeed'))$('trainingFeed').onclick=feedPracticeShot;
 if($('trainingReset'))$('trainingReset').onclick=resetPractice;
@@ -1433,7 +1436,8 @@ function updateViewArms(dt,visible,held){
   if(defend)elbow.y=-.31;
   armSegment(a.upper,shoulder,elbow);armSegment(a.forearm,elbow,a.wrist);a.cuff.position.copy(elbow);a.cuff.quaternion.copy(a.upper.quaternion);a.hand.position.copy(a.wrist);
   a.forearm.material=a.hand.material=controlled.complexion;
-  a.upper.material=jerseyMaterials[controlled.team].shirt;a.cuff.material=jerseyMaterials[controlled.team].trim;
+  const {shirt,trim}=playerJersey(controlled.team,controlled.character);
+  a.upper.material=shirt;a.cuff.material=trim;
  }
  viewBall.position.copy(armModels[1].wrist).add(new THREE.Vector3(0,.085,-.055));
 }
