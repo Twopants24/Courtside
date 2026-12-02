@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,supportAura} from './characters.js?v=59';
+import {characters,characterId,characterPicker,supportAura} from './characters.js?v=60';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];

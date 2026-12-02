@@ -3,7 +3,7 @@ export const characters = Object.freeze({
   sprinter: {name:'Sprinter', move:9, throwScale:.90, dodge:2.5, look:1},
   powerhouse: {name:'Powerhouse', move:6.5, throwScale:1.22, dodge:2.7, look:2},
   acrobat: {name:'Acrobat', move:7.8, throwScale:.94, dodge:1.55, look:3},
-  support: {name:'Support', move:7.2, throwScale:.94, dodge:2.2, look:4}
+  support: {name:'Support', move:6.2, throwScale:.80, dodge:3.1, look:4}
 });
 
 export const supportAura = Object.freeze({start:1.8,max:5,growth:.32,move:1.15,throwScale:1.1});
