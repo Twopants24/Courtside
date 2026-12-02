@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=71';
+import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=72';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];
@@ -1458,13 +1458,35 @@ const viewBall=new THREE.Mesh(new THREE.SphereGeometry(.105,16,12),gold);viewBal
 // Camera-space arms are allocated once and rendered in a separate depth pass.
 const viewArms=new THREE.Group();camera.add(viewArms);
 const armUp=new THREE.Vector3(0,1,0),armDelta=new THREE.Vector3();
+const fingerGeometry=new THREE.CapsuleGeometry(1,1,4,8);
+fingerGeometry.rotateX(Math.PI/2);
+function makeFinger(x,z,length,radius){
+ const root=new THREE.Group(),tip=new THREE.Group();
+ root.position.set(x,0,z);
+ tip.position.z=-length*.57;
+ const segments=[root,tip].map((joint,i)=>{
+  const mesh=new THREE.Mesh(fingerGeometry,skin);
+  const segmentLength=length*(i===0?.57:.43);
+  mesh.scale.set(radius*(i===0?1:.84),radius*(i===0?1:.84),(segmentLength+radius)/3);
+  mesh.position.z=-segmentLength/2;
+  joint.add(mesh);
+  return mesh;
+ });
+ root.add(tip);
+ return {root,tip,segments};
+}
 const armModels=[-1,1].map(side=>{
  const upper=new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,1,8),jerseyMaterials[0].shirt);
  const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.079,.079,.045,8),jerseyMaterials[0].trim);
  const forearm=new THREE.Mesh(new THREE.CylinderGeometry(.052,.068,1,8),skin);
- const hand=new THREE.Mesh(new THREE.SphereGeometry(.067,10,8),skin);hand.scale.set(.85,1,1.25);
+ const hand=new THREE.Group();
+ const palm=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),skin);
+ palm.scale.set(.058,.028,.063);palm.position.z=-.025;
+ const fingers=[.077,.091,.086,.067].map((length,i)=>makeFinger(side*(i-1.5)*.025,-.068,length,.013));
+ const thumb=makeFinger(-side*.047,-.01,.074,.016);
+ hand.add(palm,thumb.root,...fingers.map(finger=>finger.root));
  viewArms.add(upper,cuff,forearm,hand);
- return {side,upper,cuff,forearm,hand,wrist:new THREE.Vector3(side*.29,-.3,-.7)};
+ return {side,upper,cuff,forearm,hand,palm,fingers,thumb,wrist:new THREE.Vector3(side*.29,-.3,-.7)};
 });
 viewArms.traverse(o=>o.layers.set(1));viewBall.layers.set(1);
 scene.traverse(o=>{if(o.isLight)o.layers.enable(1)});
@@ -1491,11 +1513,24 @@ function updateViewArms(dt,visible,held){
   const shoulder=new THREE.Vector3(side*.43*narrow,-.64,-.36),elbow=new THREE.Vector3(side*.38*narrow,-.42+bob,-.53);
   if(defend)elbow.y=-.31;
   armSegment(a.upper,shoulder,elbow);armSegment(a.forearm,elbow,a.wrist);a.cuff.position.copy(elbow);a.cuff.quaternion.copy(a.upper.quaternion);a.hand.position.copy(a.wrist);
-  a.forearm.material=a.hand.material=controlled.complexion;
+  const grip=held&&right?1:held?.48:0;
+  const curl=defend?(held?.25:.08):armsPose==='throw'?.12:.42+grip*.48;
+  a.hand.rotation.set(defend?-.78:held&&right?-.12:-.28,side*(defend?-.27:.12),side*(held?-.22:-.36));
+  for(const [index,finger] of a.fingers.entries()){
+   finger.root.rotation.z=0;
+   finger.root.rotation.y=side*(index-1.5)*(defend?.16:.075);
+   finger.root.rotation.x=curl+(defend?0:index*.065);
+   finger.tip.rotation.x=curl*.9;
+   for(const mesh of finger.segments)mesh.material=controlled.complexion;
+  }
+  a.thumb.root.rotation.set(.3+grip*.45,side*(defend?.9:.68-grip*.36),0);
+  a.thumb.tip.rotation.x=.25+grip*.48;
+  for(const mesh of a.thumb.segments)mesh.material=controlled.complexion;
+  a.forearm.material=a.palm.material=controlled.complexion;
   const {shirt,trim}=playerJersey(controlled.team,controlled.character);
   a.upper.material=shirt;a.cuff.material=trim;
  }
- viewBall.position.copy(armModels[1].wrist).add(new THREE.Vector3(0,.085,-.055));
+ viewBall.position.copy(armModels[1].wrist).add(new THREE.Vector3(0,.092,-.081));
 }
 function roundSummary(s){
   return `${s.outs} outs · ${s.catches} catches · ${s.blocks} blocks · ${s.throws} throws`;
@@ -1638,12 +1673,50 @@ function renderBossScene(dt){
   renderer.render(scene,camera);
   if(elapsed>=duration)closeBossScene();
 }
+const followDestination=new THREE.Vector3(),followTarget=new THREE.Vector3();
+const followVelocity=new THREE.Vector3(),lookVelocity=new THREE.Vector3(),lookPosition=new THREE.Vector3();
+const springOffset=new THREE.Vector3(),springStep=new THREE.Vector3();
+function stepCameraSpring(position,velocity,target,rate,dt){
+ // Exact critically damped spring. Both position and aim ease out without overshooting.
+ const decay=Math.exp(-rate*dt);
+ springOffset.subVectors(position,target);
+ springStep.copy(velocity).addScaledVector(springOffset,rate).multiplyScalar(dt);
+ position.copy(target).addScaledVector(springOffset.add(springStep),decay);
+ velocity.addScaledVector(springStep,-rate).multiplyScalar(decay);
+}
+function updateThirdPersonCamera(active,dt){
+ const body=controlled.g.position,side=controlled.team?-1:1;
+ followTarget.set(0,0,0);
+ if(isCornerCourt())followDestination.set(0,27,29).multiplyScalar(triangleScale);
+ else if(stage==='range'){
+  if(active){
+   followDestination.set(body.x*.55,18,body.z+side*20);
+   followTarget.x=body.x*.78;
+  }else followDestination.set(23,24,36);
+ }else if(active){
+  followDestination.set(controlled.alive?body.x*.35:0,18,controlled.alive?body.z+side*19:side*28);
+ }else followDestination.set(13,21,30);
+ if(active&&controlled.alive&&!isCornerCourt()){
+  if(stage!=='range')followTarget.x=body.x*.2;
+  followTarget.z=body.z-side*8;
+ }
+ if(cameraSnap||cameraWasEye){
+  camera.position.copy(followDestination);
+  lookPosition.copy(followTarget);
+  followVelocity.set(0,0,0);
+  lookVelocity.set(0,0,0);
+ }else{
+  stepCameraSpring(camera.position,followVelocity,followDestination,8,dt);
+  stepCameraSpring(lookPosition,lookVelocity,followTarget,9,dt);
+ }
+ camera.lookAt(lookPosition);
+}
 function frame(){requestAnimationFrame(frame);let dt=Math.min(clock.getDelta(),.05);if(bossScene){renderBossScene(dt);return}accumulator+=dt;while(accumulator>=1/120){if(!networkReplica)update(1/120);accumulator-=1/120}
 if(networkReplica)for(const p of players){if(p.renderTarget)p.g.position.lerp(p.renderTarget,1-Math.exp(-dt*22));copyReplicaPose(p,dt)}
 let active=phase==='playing'||phase==='paused',eyeView=firstPerson&&(active||phase==='over');
  updateAuraVisuals(active);
 const fov=eyeView?80:52;if(camera.fov!==fov){camera.fov=fov;camera.near=eyeView?.04:.1;camera.updateProjectionMatrix()}
-if(eyeView){const body=controlled.g.position,yaw=viewYaw();camera.position.set(body.x,body.y+1.65,body.z);camera.lookAt(body.x-Math.sin(yaw)*Math.cos(lookPitch),body.y+1.65+Math.sin(lookPitch),body.z-Math.cos(yaw)*Math.cos(lookPitch))}else{let dest=stage==='range'?(active?new THREE.Vector3(controlled.x*.55,18,controlled.z+(controlled.team?-20:20)):new THREE.Vector3(23,24,36)):isCornerCourt()?new THREE.Vector3(0,27,29).multiplyScalar(triangleScale):active?new THREE.Vector3(controlled.alive?controlled.x*.35:0,18,controlled.alive?controlled.z+(controlled.team?-19:19):(controlled.team?-28:28)):new THREE.Vector3(13,21,30);if(cameraWasEye||cameraSnap)camera.position.copy(dest);else camera.position.lerp(dest,1-Math.exp(-dt*3));camera.lookAt(stage==='range'&&active?controlled.x*.78:isCornerCourt()?0:active&&controlled.alive?controlled.x*.2:0,0,isCornerCourt()?0:active&&controlled.alive?controlled.z+(controlled.team?8:-8):0)}
+if(eyeView){const body=controlled.g.position,yaw=viewYaw();camera.position.set(body.x,body.y+1.65,body.z);camera.lookAt(body.x-Math.sin(yaw)*Math.cos(lookPitch),body.y+1.65+Math.sin(lookPitch),body.z-Math.cos(yaw)*Math.cos(lookPitch))}else updateThirdPersonCamera(active,dt);
 if(stage==='stairs')updateGalleryVisibility(active,eyeView);
 updateHealthBars(active,eyeView);
 cameraWasEye=eyeView;cameraSnap=false;document.body?.classList.toggle('first-person-view',eyeView);
