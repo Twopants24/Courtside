@@ -1,5 +1,5 @@
 import './node_modules/peerjs/dist/peerjs.min.js';
-import {characterId} from './characters.js?v=58';
+import {characterId} from './characters.js?v=59';
 const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(4)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n&31]).join('');
 // An optional same-origin endpoint can supply short-lived TURN credentials.
 async function iceConfig() {
@@ -30,7 +30,7 @@ export class DuelPeer {
   iceConfig().then(config=>{if(!this.closed){this.config=config;this.openPeer()}});
  }
  openPeer(){
-  this.peer=new window.Peer(this.host?'courtside-v49-'+this.code:undefined,{debug:0,config:this.config});
+  this.peer=new window.Peer(this.host?'courtside-v59-'+this.code:undefined,{debug:0,config:this.config});
   this.peer.on('open',()=>{this.readyState=1;this.onopen?.()});
   this.peer.on('connection',c=>this.accept(c));
   this.peer.on('disconnected',()=>{if(!this.closed)setTimeout(()=>{if(!this.closed&&this.peer.disconnected)this.peer.reconnect()},1000)});
@@ -39,6 +39,12 @@ export class DuelPeer {
  emit(m){if(!this.closed)this.onmessage?.({data:JSON.stringify(m)})}
  remote(m,c){if(c===undefined){if(this.host){for(const s of this.seats)this.remote(m,s.conn);return}c=this.conn}if(c?.open&&(!c.dataChannel||c.dataChannel.bufferedAmount<1000000))c.send(m)}
  humanSeats(){return this.seats.map((seat,index)=>index===0||!!seat.conn?.open)}
+ characterForSeat(index,value){
+  const pick=characterId(value);
+  const size=this.capacity/2,team=Math.floor(index/size);
+  const taken=this.seats.some((seat,i)=>i!==index&&Math.floor(i/size)===team&&seat.character==='support');
+  return pick==='support'&&taken?'allrounder':pick;
+ }
  enoughReady(){
   const humans=this.humanSeats();
   return (this.started&&this.capacity>2||humans.every(Boolean))&&humans.every((human,i)=>!human||this.ready[i]);
@@ -84,7 +90,7 @@ export class DuelPeer {
     }
     if(slot<0||(this.capacity===2&&this.seats[slot].conn?.open)){this.remote({type:'error',message:'This room is full or reserved for reconnecting players.'},c);setTimeout(()=>c.close(),200);return}
     player=slot;const seat=this.seats[player];clearTimeout(handshake);clearTimeout(seat.expiry);const previous=seat.conn;seat.conn=c;previous?.close();seat.token ||= crypto.randomUUID();
-    if(!this.started)seat.character=characterId(m.character);
+    if(!this.started)seat.character=this.characterForSeat(player,m.character);
     if(this.started&&this.capacity>2)this.worker.postMessage({type:'human',team:player,value:true});
     this.remote({type:'joined',code:this.code,player,team:Math.floor(player/(this.capacity/2)),token:seat.token},c);this.room();if(this.state)this.remote({type:'state',state:this.state},c);return;
    }
@@ -96,7 +102,7 @@ export class DuelPeer {
    const seat=this.seats[player];seat.conn=null;this.ready[player]=false;
    if(this.capacity>2){
     if(this.started)this.worker.postMessage({type:'human',team:player,value:false});
-    else seat.token=null;
+    else{seat.token=null;seat.character=null}
     if(this.started)seat.expiry=setTimeout(()=>{seat.token=null;this.room()},60000);
     if(['paused','over'].includes(this.mode)&&this.enoughReady())this.startMatch();
     this.room();
@@ -109,7 +115,7 @@ export class DuelPeer {
  }
  send(raw){if(this.closed)return;let m;try{m=JSON.parse(raw)}catch{return}
   if(m.type==='create'&&this.host){
-   this.worker=new Worker(new URL('./peer-simulation.js?v=58',import.meta.url),{type:'module'});
+   this.worker=new Worker(new URL('./peer-simulation.js?v=59',import.meta.url),{type:'module'});
    this.worker.onerror=()=>{this.remote({type:'ended',message:'The host simulation stopped.'});this.emit({type:'ended',message:'The match could not start. Refresh and create a new room.'});this.close()};
    this.worker.onmessage=e=>{const m=e.data;if(m.type!=='state')return;this.state=m.state;if(m.state.phase==='playing')this.starting=false;if(m.state.phase==='over'&&this.mode==='playing'&&!this.starting){this.mode='over';this.ready.fill(false);this.room()}this.emit(m);this.remote(m)};
    this.emit({type:'joined',code:this.code,player:0,team:0,token:crypto.randomUUID()});this.room();return;
@@ -118,7 +124,7 @@ export class DuelPeer {
   if(this.host)this.command(0,m);else this.remote(m);
  }
  join(token,attempt=1){
-  const conn=this.peer.connect('courtside-v49-'+this.code,{reliable:true,serialization:'json'});
+  const conn=this.peer.connect('courtside-v59-'+this.code,{reliable:true,serialization:'json'});
   if(!conn){
    this.emit({type:'error',message:'The matchmaking connection dropped. Check your internet connection and tap Join again.'});
    this.close();return;
@@ -159,7 +165,10 @@ export class DuelPeer {
   if(m.type==='pause'){this.pause();return}
   if(m.type==='character'){
    if(this.started)return;
-   this.seats[team].character=characterId(m.character);
+   const requested=characterId(m.character);
+   const pick=this.characterForSeat(team,requested);
+   if(pick!==requested){this.room();return}
+   this.seats[team].character=pick;
    this.ready[team]=false;
    this.rulesRevision++;
    this.room();return;
