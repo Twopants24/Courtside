@@ -1,9 +1,11 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=74';
+import {characters,characterId,characterPicker,normalizeUpgradeLevels,upgradedStats,supportAura} from './characters.js?v=75';
 let networkReplica=false,networkSettings=null,networkRound=-1;
-let soloUpgrades={move:1,throwScale:1,dodge:1,maxHealth:0};
-export function setSoloUpgrades(upgrades){soloUpgrades=upgrades}
-let soloCharacter='allrounder',onlineCharacters=null;
+let shopLevels=null,legendUnlocked=false;
+export function setShopLevels(levels){shopLevels=normalizeUpgradeLevels(levels)}
+export function unlockCareerLegend(){legendUnlocked=true}
+export function playerProfile(){return {character:soloCharacter,upgrades:shopLevels,legendUnlocked}}
+let soloCharacter='allrounder',onlineCharacters=null,onlineUpgrades=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];
 const cpuSettings={
   casual:{move:.82,aimSpread:1.65,reaction:1.2,windup:.85},
@@ -852,12 +854,9 @@ function makePlayer(team,id,character=null,boss=false,upgrades=null){
     aura.visible=false;
     scene.add(aura);
   }
-  const base=characters[characterId(character,true)];
-  const stats=upgrades?{
-    ...base,move:base.move*upgrades.move,throwScale:base.throwScale*upgrades.throwScale,dodge:base.dodge*upgrades.dodge,
-  }:base;
-  const maxHealth=(base.maxHealth??defaultHealth)+(upgrades?.maxHealth??0);
-  return {g,rig,team,id,character,boss,bossAttackIndex:0,stats,maxHealth,complexion,limbs,knees,marker,x,z,visualYaw:g.rotation.y,gait:0,pace:0,runBlend:0,dodgeLean:0,alive:true,floorY:0,health:maxHealth,nextFireHit:0,lifeId:0,blockTime:0,jumpY:0,jumpV:0,jumpCd:0,
+  const stats=upgradedStats(character,upgrades);
+  const maxHealth=stats.maxHealth;
+  return {g,rig,team,id,character,boss,bossAttackIndex:0,stats,maxHealth,upgradeLevels:upgrades,complexion,limbs,knees,marker,x,z,visualYaw:g.rotation.y,gait:0,pace:0,runBlend:0,dodgeLean:0,alive:true,floorY:0,health:maxHealth,nextFireHit:0,lifeId:0,blockTime:0,jumpY:0,jumpV:0,jumpCd:0,
     aura,auraRadius:character==='support'?supportAura.start:0,
     roundStats:{throws:0,hits:0,outs:0,catches:0,blocks:0},
     superMeter:0,superArmed:false,outTime:0,protection:0,ball:null,cool:1+Math.random(),dodge:0,dash:0,
@@ -1047,9 +1046,10 @@ function selectMatchMode(mode){
 }
 if($('matchMode'))$('matchMode').onchange=event=>selectMatchMode(event.target.value);
 if(!globalThis.__COURTSIDE_SERVER__){
-  const picker=characterPicker('soloCharacter');
+  const picker=characterPicker('soloCharacter',()=>shopLevels);
+  window.addEventListener('shop-updated',picker.update);
   $('matchMode').parentElement.parentElement.after(picker.label);
-  picker.select.addEventListener('change',()=>{soloCharacter=characterId(picker.select.value,!picker.select.selectedOptions[0]?.disabled)});
+  picker.select.addEventListener('change',()=>{soloCharacter=characterId(picker.select.value,legendUnlocked)});
 }
 if($('trainingFeed'))$('trainingFeed').onclick=feedPracticeShot;
 if($('trainingReset'))$('trainingReset').onclick=resetPractice;
@@ -1107,7 +1107,7 @@ function endCareerMatch(winner){
   window.dispatchEvent(new CustomEvent('career-result',{detail:result}));
 }
 function reset(){clearCrowd();clearFire();for(let p of players){scene.remove(p.g);if(p.aura)scene.remove(p.aura);p.g.traverse(o=>{if(o.geometry&&!o.geometry.userData.shared)o.geometry.dispose();if(o===p.marker)o.material.dispose()});if(p.practiceLabel){p.practiceLabel.material.map.dispose();p.practiceLabel.material.dispose()}}for(let b of balls){scene.remove(b.mesh,b.trail,b.flame);b.flame.geometry.dispose();b.mesh.geometry.dispose();b.trail.geometry.dispose();b.trail.material.dispose()}for(let p of particles)scene.remove(p.m);particles=[];players=[];balls=[];if(trainingMode){
- controlled=makePlayer(0,humanId(),soloCharacter,false,soloUpgrades);controlled.superMeter=100;players.push(controlled);
+ controlled=makePlayer(0,humanId(),soloCharacter,false,shopLevels);controlled.superMeter=100;players.push(controlled);
  for(let i=0;i<practiceRoles.length;i++)players.push(makeDummy(i));
 }else{
  for(let team=0;team<teamCount();team++){
@@ -1124,7 +1124,7 @@ function reset(){clearCrowd();clearFire();for(let p of players){scene.remove(p.g
       else hasSupport=true;
     }
     const boss=team===1&&careerMatch?.bossHealth;
-    const upgrades=!onlineCharacters&&!globalThis.__COURTSIDE_SERVER__&&team===0&&slot===humanId()?soloUpgrades:null;
+    const upgrades=onlineCharacters?onlineUpgrades?.[team*teamSize+slot]:team===0&&slot===humanId()?shopLevels:null;
     const player=makePlayer(team,slot,boss?'powerhouse':character,!!boss,upgrades);
     if(boss)player.maxHealth=player.health=boss;
     players.push(player);
@@ -1754,9 +1754,10 @@ window.courtside={getState:()=>({trainingMode,healthMode,camera:{mode:firstPerso
 // The authoritative server and browser replica share one rules implementation.
 const netFields=['networkHuman','alive','health','floorY','lifeId','x','z','jumpY','jumpV','jumpCd','outTime','protection','superMeter','superArmed','catchTime','blockTime','catchCd','dodge','dash','wind','netCharge','netCharging','auraRadius'];
 export const onlineEngine={
- start(stageName='gym',fresh=false,size=1,humans=null,rules={},roster=null){
+ start(stageName='gym',fresh=false,size=1,humans=null,rules={},roster=null,upgrades=null){
   onlineCharacters=Array.from({length:([2,3].includes(size)?size:1)*2},(_,index)=>
-    humans?.[index]===false && !roster?.[index] ? null : characterId(roster?.[index]));
+    humans?.[index]===false && !roster?.[index] ? null : characterId(roster?.[index],true));
+  onlineUpgrades=upgrades;
   networkReplica=false;teamSize=[2,3].includes(size)?size:1;infinityMode=rules.infinity===true;bajillionMode=rules.bajillion===true;healthMode=rules.health===true;if(fresh){score=Array(teamCount()).fill(0);round=0}switchStage(['triangle','square'].includes(stageName)?'gym':stageName);reset();phase='playing';muted=!!globalThis.__COURTSIDE_SERVER__;
   players.forEach((_,index)=>this.setHuman(index,humans?.[index]??true));
   controlled=players[0];$('overlay').style.display='none';return this.snapshot();
@@ -1777,19 +1778,19 @@ export const onlineEngine={
  },
  step(dt){update(dt)},
  snapshot(){return {round,stage,teamSize,infinityMode,bajillionMode,healthMode,phase,remaining,sudden,score:[...score],message:$('message').textContent,fireClock,soundEvents:soundEvents.slice(),crowd:{count:crowdReactionCount,team:crowdLastTeam},
-  players:players.map(p=>({...Object.fromEntries(netFields.map(k=>[k,p[k]??0])),team:p.team,id:p.id,character:p.character,roundStats:p.roundStats,ball:balls.indexOf(p.ball),rotation:p.g.rotation.y,scale:p.g.scale.toArray(),limbs:p.limbs.map(l=>l.rotation.x),
+  players:players.map(p=>({...Object.fromEntries(netFields.map(k=>[k,p[k]??0])),team:p.team,id:p.id,character:p.character,upgradeLevels:p.upgradeLevels,roundStats:p.roundStats,ball:balls.indexOf(p.ball),rotation:p.g.rotation.y,scale:p.g.scale.toArray(),limbs:p.limbs.map(l=>l.rotation.x),
    pose:[p.visualYaw,p.rig.rotation.x,p.rig.rotation.z,p.rig.position.y,p.rig.scale.y,
     p.limbs[0].rotation.z,p.limbs[1].rotation.z,p.knees[0].rotation.x,p.knees[1].rotation.x]})),
   balls:balls.map(b=>({pos:b.pos.toArray(),vel:b.vel.toArray(),live:b.live,flaming:b.flaming,superShot:b.superShot,holder:players.indexOf(b.holder),owner:players.indexOf(b.thrower),homing:players.indexOf(b.homingTarget)})),
   hazards:hazards.map(h=>({x:h.x,y:h.y,z:h.z,life:h.life,team:h.team,super:h.super})),explosions:explosions.map(f=>({id:f.id,x:f.mesh.position.x,y:f.mesh.position.y,z:f.mesh.position.z,life:f.life}))}},
- beginReplica(team,s){lastRemoteSound=s.soundEvents?.at(-1)?.[0]??0;onlineCharacters=s.players.map(p=>p.character==null?null:characterId(p.character));if(!networkReplica)networkSettings={stage,teamSize,infinityMode,bajillionMode,healthMode};teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;healthMode=!!s.healthMode;switchStage(s.stage);reset();networkReplica=true;networkRound=-1;controlled=players[team];$('overlay').style.display='none';$('pauseScreen').hidden=true;this.apply(s,team)},
+ beginReplica(team,s){lastRemoteSound=s.soundEvents?.at(-1)?.[0]??0;onlineCharacters=s.players.map(p=>p.character==null?null:characterId(p.character,true));onlineUpgrades=s.players.map(p=>p.upgradeLevels);if(!networkReplica)networkSettings={stage,teamSize,infinityMode,bajillionMode,healthMode};teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;healthMode=!!s.healthMode;switchStage(s.stage);reset();networkReplica=true;networkRound=-1;controlled=players[team];$('overlay').style.display='none';$('pauseScreen').hidden=true;this.apply(s,team)},
  apply(s,team){
   for(const [id,...sound] of s.soundEvents||[]){
     if(id<=lastRemoteSound)continue;
     lastRemoteSound=id;
     beep(...sound);
   }
-  if(networkRound!==s.round){onlineCharacters=s.players.map(p=>p.character==null?null:characterId(p.character));teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;healthMode=!!s.healthMode;reset();controlled=players[team];networkRound=s.round}
+  if(networkRound!==s.round){onlineCharacters=s.players.map(p=>p.character==null?null:characterId(p.character,true));onlineUpgrades=s.players.map(p=>p.upgradeLevels);teamSize=s.teamSize||1;infinityMode=!!s.infinityMode;bajillionMode=!!s.bajillionMode;healthMode=!!s.healthMode;reset();controlled=players[team];networkRound=s.round}
   networkReplica=true;phase=s.phase;remaining=s.remaining;sudden=s.sudden;score=[...s.score];fireClock=s.fireClock;
   for(let i=0;i<players.length;i++){let p=players[i],v=s.players[i];if(p.alive&&!v.alive)burst(new THREE.Vector3(p.x,p.floorY+1,p.z),p.team?0xff9981:0x89ffcf);for(const k of netFields)p[k]=v[k];if(v.roundStats)p.roundStats=v.roundStats;p.ball=v.ball<0?null:balls[v.ball];p.g.visible=true;p.g.rotation.y=v.rotation;p.g.scale.fromArray(v.scale);p.renderTarget=new THREE.Vector3(v.x,(v.floorY??0)+v.jumpY+(v.dash>0?.18:0),v.z);if(p.g.position.distanceTo(p.renderTarget)>5)p.g.position.copy(p.renderTarget);p.poseTarget=v;p.marker.visible=p===controlled||!p.alive||p.protection>0||p.catchTime>0||p.blockTime>0;p.marker.position.y=.055-v.jumpY;p.marker.material.color.set(!p.alive?0xffd35d:p.blockTime>0?0x8ccfff:p.protection>0?0x6de8ff:0xb8ffdb)}
   for(let i=0;i<balls.length;i++){const b=balls[i],v=s.balls[i];b.pos.fromArray(v.pos);b.vel.fromArray(v.vel);b.live=v.live;b.flaming=v.flaming;b.superShot=v.superShot;b.holder=v.holder<0?null:players[v.holder];b.thrower=v.owner<0?null:players[v.owner];b.homingTarget=v.homing<0?null:players[v.homing];b.mesh.position.copy(b.pos);const blue=b.superShot||b.holder?.superArmed;b.mesh.material=b.flaming?(blue?blueFireMaterial:fireMaterial):gold;b.flame.material=blue?blueFireMaterial:fireMaterial;b.flame.visible=b.flaming;b.flame.position.copy(b.pos).add(new THREE.Vector3(0,.5,0));b.trail.visible=b.live;b.trail.material.color.set(blue?0x79f4ff:0xffdc6c);b.trail.geometry.setFromPoints([b.pos,b.pos.clone().addScaledVector(b.vel,-.065)])}
@@ -1806,7 +1807,7 @@ export const onlineEngine={
   document.querySelector('.playercard small').textContent='ONLINE / '+(controlled.team?'SOUTH':'NORTH');
  },
  aim(){return {x:aim.x,y:aim.y,z:aim.z}},
- leave(){onlineCharacters=null;networkReplica=false;for(const p of players)p.networkHuman=false;phase='intro';if(networkSettings){const saved=networkSettings;teamSize=saved.teamSize;infinityMode=saved.infinityMode;bajillionMode=saved.bajillionMode;healthMode=saved.healthMode;switchStage(saved.stage)}reset();$('overlay').style.display='flex';$('pauseScreen').hidden=true;document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';document.querySelector('.eyebrow').textContent='COURTSIDE DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play Solo ↗';document.querySelector('.playercard small').textContent='ON COURT / NORTH';document.querySelectorAll('.size-select').forEach(e=>e.value=String(teamSize));document.querySelectorAll('.infinity-toggle').forEach(e=>e.checked=infinityMode);document.querySelectorAll('.bajillion-toggle').forEach(e=>e.checked=bajillionMode)}
+ leave(){onlineCharacters=null;onlineUpgrades=null;networkReplica=false;for(const p of players)p.networkHuman=false;phase='intro';if(networkSettings){const saved=networkSettings;teamSize=saved.teamSize;infinityMode=saved.infinityMode;bajillionMode=saved.bajillionMode;healthMode=saved.healthMode;switchStage(saved.stage)}reset();$('overlay').style.display='flex';$('pauseScreen').hidden=true;document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';document.querySelector('.eyebrow').textContent='COURTSIDE DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play Solo ↗';document.querySelector('.playercard small').textContent='ON COURT / NORTH';document.querySelectorAll('.size-select').forEach(e=>e.value=String(teamSize));document.querySelectorAll('.infinity-toggle').forEach(e=>e.checked=infinityMode);document.querySelectorAll('.bajillion-toggle').forEach(e=>e.checked=bajillionMode)}
 };
 
 // Direct input bridge: mobile and desktop use the same gameplay actions.

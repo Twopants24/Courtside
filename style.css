@@ -99,7 +99,7 @@ body.training-playing #trainingTools{display:flex;gap:7px;position:fixed;top:58p
 #overlay .intro[data-court=arena] .intro-setup{--court-image:url('stages/arena.png')}
 #overlay .intro[data-court=course] .intro-setup{--court-image:url('stages/course.png')}
 #overlay .intro[data-court=range] .intro-setup{--court-image:url('stages/range.png')}
-#overlay .intro[data-court=stairs] .intro-setup{--court-image:url('stages/stairs.png?v=74')}
+#overlay .intro[data-court=stairs] .intro-setup{--court-image:url('stages/stairs.png?v=75')}
 .setup-title{margin:0 0 14px;font:800 32px/.95 'Barlow Condensed',sans-serif;color:#f0fff6}
 #overlay .stage-card{border-radius:8px;background:#0b222d;min-width:0}
 #overlay .stage-card[aria-pressed=true]{border-color:#a2f4c8;box-shadow:0 0 0 1px #a2f4c8}

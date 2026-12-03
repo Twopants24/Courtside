@@ -1,4 +1,6 @@
-import {setSoloUpgrades,startCareerMatch} from './game.js?v=74';
+import {setShopLevels,startCareerMatch,unlockCareerLegend} from './game.js?v=75';
+
+import {maxUpgradeLevel,normalizeUpgradeLevels} from './characters.js?v=75';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -31,15 +33,11 @@ const catalog=[
   {id:'dodge',name:'Quick Reflexes',bonus:'6% shorter dodge cooldown per level'},
   {id:'maxHealth',name:'Padded Jersey',bonus:'+10 HP per level in Health Mode'},
 ];
-const maxUpgradeLevel=3;
 let savedShop;
 try{savedShop=JSON.parse(localStorage.getItem(shopKey))}catch{}
 const wallet={
   coins:Number.isSafeInteger(savedShop?.coins)?Math.max(0,savedShop.coins):0,
-  levels:Object.fromEntries(catalog.map(({id})=>{
-    const level=savedShop?.levels?.[id];
-    return [id,Number.isInteger(level)?Math.max(0,Math.min(maxUpgradeLevel,level)):0];
-  })),
+  levels:normalizeUpgradeLevels(savedShop?.levels),
 };
 
 const shop=document.createElement('dialog');
@@ -50,7 +48,7 @@ shop.innerHTML=`
     <h2 id="shopTitle">Upgrade Shop</h2>
     <form method="dialog"><button type="submit">Close</button></form>
   </div>
-  <p>Earn ${winCoins} coins per solo or Career win. Upgrades apply in solo, Career, and Training.</p>
+  <p>Earn ${winCoins} coins per solo or Career win. Upgrades apply in solo, Career, Training, and online.</p>
   <p id="shopBalance" role="status"></p>
   <ul id="shopItems"></ul>
   <p id="shopStatus" role="status" hidden></p>
@@ -91,13 +89,8 @@ function updateShop(){
   shopLaunch.textContent=`Shop · ${wallet.coins} coins`;
   $('shopBalance').textContent=`${wallet.coins} coins`;
   upgradeRows.forEach(update=>update());
-  const levels=wallet.levels;
-  setSoloUpgrades({
-    move:1+.05*levels.move,
-    throwScale:1+.05*levels.throwScale,
-    dodge:1-.06*levels.dodge,
-    maxHealth:10*levels.maxHealth,
-  });
+  setShopLevels(wallet.levels);
+  window.dispatchEvent(new Event('shop-updated'));
 }
 shopLaunch.onclick=()=>{setShopStatus('');shop.showModal()};
 let careerCoinNotice='';
@@ -194,6 +187,7 @@ const record=fixtures.map((_,i)=>{
 const careerComplete=()=>record.slice(0,-1).every(row=>row.wins>0);
 const legendOption=$('soloCharacter').querySelector('option[value="legend"]');
 function unlockLegend(){
+  unlockCareerLegend();
   legendOption.disabled=false;
   legendOption.textContent='Courtside Legend';
 }
@@ -299,7 +293,7 @@ function makeCareerRow(fixture,i,cleared){
   btn.dataset.fixture=String(i);
   btn.disabled=locked;
   const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=74" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=75" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
   btn.onclick=()=>{
     activeFixture=i;
     career.close();
