@@ -13,17 +13,34 @@ export const supportAura = Object.freeze({start:1.8,max:5,growth:.32,move:1.15,t
 
 export const characterId = (value,allowLegend=false) => typeof value==='string' && Object.hasOwn(characters,value) && (allowLegend||value!=='legend') ? value : 'allrounder';
 
-export function characterPicker(id) {
+export const maxUpgradeLevel=3;
+export function normalizeUpgradeLevels(levels){
+  return Object.fromEntries(['move','throwScale','dodge','maxHealth'].map(id=>{
+    const level=levels?.[id];
+    return [id,Number.isInteger(level)?Math.max(0,Math.min(maxUpgradeLevel,level)):0];
+  }));
+}
+export function upgradedStats(character,levels){
+  const base=characters[characterId(character,true)];
+  const upgrade=normalizeUpgradeLevels(levels);
+  return {...base,
+    move:base.move*(1+.05*upgrade.move),
+    throwScale:base.throwScale*(1+.05*upgrade.throwScale),
+    dodge:base.dodge*(1-.06*upgrade.dodge),
+    maxHealth:(base.maxHealth??defaultHealth)+10*upgrade.maxHealth,
+  };
+}
+
+export function characterPicker(id,getLevels=()=>null) {
   const label=document.createElement('label');
   label.className='stage-picker character-picker';
-  const solo=id==='soloCharacter';
-  label.innerHTML=`CHARACTER<select id="${id}">${Object.entries(characters).filter(([key])=>solo||key!=='legend').map(([key, stats]) =>
+  label.innerHTML=`CHARACTER<select id="${id}">${Object.entries(characters).map(([key, stats]) =>
     `<option value="${key}" ${key==='legend'?'disabled':''}>${stats.name}${key==='legend'?' · Finish Career to unlock':''}</option>`).join('')}</select><small aria-live="polite"></small>`;
   const select=label.querySelector('select'), details=label.querySelector('small');
   const update=()=>{
-    const stats=characters[characterId(select.value,solo&&!select.selectedOptions[0]?.disabled)];
+    const stats=upgradedStats(characterId(select.value,!select.selectedOptions[0]?.disabled),getLevels());
     const aura=select.value==='support'?' · Aura: +15% move, +10% throw speed for nearby teammates, +'+supportAura.healPerSecond+' HP/s in Health Mode':'';
-    details.textContent=`Move ${stats.move} · Max throw ${(31*stats.throwScale).toFixed(1)} · Dodge ${stats.dodge}s cooldown · ${stats.maxHealth??defaultHealth} HP in Health Mode${aura}`;
+    details.textContent=`Move ${Number(stats.move.toFixed(2))} · Max throw ${(31*stats.throwScale).toFixed(1)} · Dodge ${Number(stats.dodge.toFixed(2))}s cooldown · ${stats.maxHealth??defaultHealth} HP in Health Mode${aura}`;
   };
   select.addEventListener('change',update);
   update();
