@@ -1,6 +1,6 @@
-import {setShopLevels,startCareerMatch,unlockCareerLegend} from './game.js?v=76';
+import {setShopLevels,startCareerMatch,unlockCareerLegend} from './game.js?v=77';
 
-import {maxUpgradeLevel,normalizeUpgradeLevels} from './characters.js?v=76';
+import {maxUpgradeLevel,normalizeUpgradeLevels} from './characters.js?v=77';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -245,6 +245,14 @@ career.innerHTML=`
   <p id="careerProgress"></p>
   <p id="careerReward"></p>
   <p id="careerResult" role="status" hidden></p>
+  <details class="career-recovery">
+    <summary>Admin recovery</summary>
+    <form id="careerRecovery">
+      <label>Recovery code <input name="code" type="password" required maxlength="64" autocomplete="off" spellcheck="false"></label>
+      <button type="submit">Restore unlocks</button>
+      <p id="careerRecoveryStatus" role="status"></p>
+    </form>
+  </details>
   <div id="careerChapters"></div>
 `;
 document.body.append(career);
@@ -293,7 +301,7 @@ function makeCareerRow(fixture,i,cleared){
   btn.dataset.fixture=String(i);
   btn.disabled=locked;
   const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=76" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=77" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
   btn.onclick=()=>{
     activeFixture=i;
     career.close();
@@ -302,6 +310,42 @@ function makeCareerRow(fixture,i,cleared){
   row.append(btn);
   return row;
 }
+const recoveryForm=$('careerRecovery');
+const recoveryCodeHash='9157f04ae1a64d0590ecd19b015201eff4a855cd17bc3941d93558fb9307d9d9';
+recoveryForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const input=recoveryForm.elements.namedItem('code');
+  const button=recoveryForm.querySelector('button');
+  button.disabled=true;
+  try{
+    const bytes=new TextEncoder().encode(input.value.trim());
+    const digest=await crypto.subtle.digest('SHA-256',bytes);
+    const hash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+    if(hash!==recoveryCodeHash){
+      $('careerRecoveryStatus').textContent='That recovery code is incorrect.';
+      return;
+    }
+    for(const row of record){
+      row.wins=Math.max(1,row.wins);
+      row.attempts=Math.max(row.wins,row.attempts);
+    }
+    for(const {id} of catalog)wallet.levels[id]=maxUpgradeLevel;
+    let careerSaved=true;
+    try{localStorage.setItem(careerSave,JSON.stringify(record))}catch{careerSaved=false}
+    const shopNotice=saveShop();
+    unlockLegend();
+    updateShop();
+    recoveryForm.closest('details').open=false;
+    $('careerRecoveryStatus').textContent='';
+    openCareer('Career complete. Courtside Legend and all shop upgrades unlocked.'+
+      (careerSaved&&!shopNotice?'':' Browser storage is unavailable. Some progress may only last for this visit.'));
+  }catch{
+    $('careerRecoveryStatus').textContent='Recovery is unavailable in this browser.';
+  }finally{
+    input.value='';
+    button.disabled=false;
+  }
+});
 $('careerLaunch').onclick=()=>openCareer();
 window.addEventListener('career-result',({detail})=>{
   if(activeFixture<0)return;

@@ -99,7 +99,7 @@ body.training-playing #trainingTools{display:flex;gap:7px;position:fixed;top:58p
 #overlay .intro[data-court=arena] .intro-setup{--court-image:url('stages/arena.png')}
 #overlay .intro[data-court=course] .intro-setup{--court-image:url('stages/course.png')}
 #overlay .intro[data-court=range] .intro-setup{--court-image:url('stages/range.png')}
-#overlay .intro[data-court=stairs] .intro-setup{--court-image:url('stages/stairs.png?v=76')}
+#overlay .intro[data-court=stairs] .intro-setup{--court-image:url('stages/stairs.png?v=77')}
 .setup-title{margin:0 0 14px;font:800 32px/.95 'Barlow Condensed',sans-serif;color:#f0fff6}
 #overlay .stage-card{border-radius:8px;background:#0b222d;min-width:0}
 #overlay .stage-card[aria-pressed=true]{border-color:#a2f4c8;box-shadow:0 0 0 1px #a2f4c8}
@@ -301,3 +301,11 @@ body.touch-device .audio-controls [data-music-toggle]{
 #onlineSetup #quickMatch{width:100%;background:#a2f4c8;color:#103325}
 #onlineSetup h3{margin:16px 0 8px}
 #onlinePanel [hidden]{display:none}
+
+.career-recovery {margin-top:12px;color:#bad9d8;font-size:14px}
+.career-recovery form {display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:10px}
+.career-recovery label {display:grid;gap:5px;flex:1 1 175px}
+.career-recovery input,.career-recovery button {border-radius:6px;padding:8px 10px;min-height:40px}
+.career-recovery input {min-width:0;background:#0d202d;color:#e9fff2;border:1px solid #a2f4c85e}
+.career-recovery button {background:#ffe4a4;color:#342711}
+#careerRecoveryStatus {flex-basis:100%;margin:0}
