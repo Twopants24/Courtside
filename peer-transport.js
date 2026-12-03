@@ -1,5 +1,6 @@
 import './node_modules/peerjs/dist/peerjs.min.js';
-import {characterId} from './characters.js?v=73';
+import {characterId} from './characters.js?v=74';
+const quickQueue='courtside-quick-1v1-v74';
 const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(4)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n&31]).join('');
 // An optional same-origin endpoint can supply short-lived TURN credentials.
 async function iceConfig() {
@@ -23,18 +24,46 @@ async function iceConfig() {
 // PeerJS Cloud introduces peers. Match state and inputs use WebRTC data channels.
 export class DuelPeer {
  constructor(command){
-  this.readyState=0;this.host=command.type==='create';this.customCode=this.host&&!!command.code;this.code=this.host?(command.code||roomCode()):command.code;
+  this.quick=command.type==='quick';
+  this.readyState=0;this.host=this.quick||command.type==='create';this.customCode=this.host&&!!command.code;this.code=this.host?(command.code||roomCode()):command.code;
   this.stage=command.stage||'gym';this.capacity=[2,4,6].includes(command.capacity)?command.capacity:4;this.mode='waiting';this.started=false;this.rules={infinity:false,bajillion:false,health:false};this.rulesRevision=0;this.ready=Array(this.capacity).fill(false);this.seats=Array.from({length:this.capacity},()=>({conn:null,token:null,expiry:null}));this.closed=false;this.codeAttempts=0;
+  if(this.quick){
+   this.queueDeadline=Date.now()+60000;
+   this.queueTimer=setTimeout(()=>this.quickTimedOut(),60000);
+  }
   this.character=characterId(command.character);
   this.seats[0].character=this.character;
   iceConfig().then(config=>{if(!this.closed){this.config=config;this.openPeer()}});
  }
  openPeer(){
-  this.peer=new window.Peer(this.host?'courtside-v66-'+this.code:undefined,{debug:0,config:this.config});
+  this.peer=new window.Peer(this.host?(this.quick?quickQueue:'courtside-v66-'+this.code):undefined,{debug:0,config:this.config});
   this.peer.on('open',()=>{this.readyState=1;this.onopen?.()});
   this.peer.on('connection',c=>this.accept(c));
-  this.peer.on('disconnected',()=>{if(!this.closed)setTimeout(()=>{if(!this.closed&&this.peer.disconnected)this.peer.reconnect()},1000)});
-  this.peer.on('error',e=>{if(this.closed)return;if(this.host&&e.type==='unavailable-id'&&this.customCode){this.emit({type:'error',message:'That room code is already in use. Choose another code or leave it blank for a random one.'});this.close();return}if(this.host&&e.type==='unavailable-id'&&this.codeAttempts++<5){this.peer.removeAllListeners();this.peer.destroy();this.code=roomCode();this.openPeer();return}if(this.conn?.open||this.seats.some(s=>s.conn?.open))return;this.emit({type:'error',message:e.type==='peer-unavailable'?'Room not found. Check the four-character code and make sure the host still has the room open. If needed, reload both games and create a fresh room.':'Could not reach multiplayer. Check your internet connection, then reload and try again.'});this.close()});
+  this.peer.on('disconnected',()=>{if(!this.closed&&!this.matchedQuick)setTimeout(()=>{if(!this.closed&&!this.matchedQuick&&this.peer.disconnected)this.peer.reconnect()},1000)});
+  this.peer.on('error',e=>{if(this.closed)return;
+   if(this.quick&&!this.matchedQuick){
+    if(this.host&&e.type==='unavailable-id'){this.retryQuick(false);return}
+    if(!this.host&&e.type==='peer-unavailable'){this.retryQuick(true);return}
+   }
+   if(this.host&&e.type==='unavailable-id'&&this.customCode){this.emit({type:'error',message:'That room code is already in use. Choose another code or leave it blank for a random one.'});this.close();return}if(this.host&&e.type==='unavailable-id'&&this.codeAttempts++<5){this.peer.removeAllListeners();this.peer.destroy();this.code=roomCode();this.openPeer();return}if(this.conn?.open||this.seats.some(s=>s.conn?.open))return;this.emit({type:'error',message:e.type==='peer-unavailable'?'Room not found. Check the four-character code and make sure the host still has the room open. If needed, reload both games and create a fresh room.':'Could not reach multiplayer. Check your internet connection, then reload and try again.'});this.close()});
+ }
+ retryQuick(host){
+  if(this.closed||this.queueRetry)return;
+  clearTimeout(this.joinTimer);
+  this.readyState=0;
+  this.conn=null;
+  this.peer.removeAllListeners();
+  this.peer.destroy();
+  this.host=host;
+  if(Date.now()>=this.queueDeadline){this.quickTimedOut();return}
+  this.queueRetry=setTimeout(()=>{
+   this.queueRetry=null;
+   if(!this.closed)this.openPeer();
+  },host?300+Math.random()*300:0);
+ }
+ quickTimedOut(){
+  this.emit({type:'error',message:'No opponent connected. Try Quick Match again.'});
+  this.close();
  }
  emit(m){if(!this.closed)this.onmessage?.({data:JSON.stringify(m)})}
  remote(m,c){if(c===undefined){if(this.host){for(const s of this.seats)this.remote(m,s.conn);return}c=this.conn}if(c?.open&&(!c.dataChannel||c.dataChannel.bufferedAmount<1000000))c.send(m)}
@@ -67,7 +96,7 @@ export class DuelPeer {
    connected:humans[i],ready:this.ready[i],cpu:this.started&&this.capacity>2&&!humans[i],
    reserved:!humans[i]&&!!s.token,character:characterId(s.character)
   }));
-  const message={type:'room',code:this.code,stage:this.stage,capacity:this.capacity,mode:this.mode,seats,rules:this.rules,rulesRevision:this.rulesRevision,rulesLocked:this.started};
+  const message={type:'room',code:this.code,stage:this.stage,capacity:this.capacity,mode:this.mode,seats,rules:this.rules,rulesRevision:this.rulesRevision,rulesLocked:this.started||this.quick};
   this.emit(message);this.remote(message);
  }
  pause(){if(this.mode==='playing'){this.mode='paused';this.worker?.postMessage({type:'pause',value:true})}this.ready.fill(false);this.room()}
@@ -80,6 +109,12 @@ export class DuelPeer {
    if(!m||typeof m!=='object')return;if(Date.now()-stamp>1000){stamp=Date.now();count=0}if(++count>100||JSON.stringify(m).length>8192){c.close();return}
    if(player<0){
     if(m.type!=='hello')return;
+    if(this.quick&&m.quick!==true){c.close();return}
+    if(this.quick&&this.started){
+     this.remote({type:'queue-busy'},c);
+     setTimeout(()=>c.close(),200);
+     return;
+    }
     let slot=typeof m.token==='string'?this.seats.findIndex((s,i)=>i>0&&s.token===m.token):-1;
     if(slot<0&&!this.started){
      const perTeam=this.capacity/2;
@@ -92,7 +127,14 @@ export class DuelPeer {
     player=slot;const seat=this.seats[player];clearTimeout(handshake);clearTimeout(seat.expiry);const previous=seat.conn;seat.conn=c;previous?.close();seat.token ||= crypto.randomUUID();
     if(!this.started)seat.character=this.characterForSeat(player,m.character);
     if(this.started&&this.capacity>2)this.worker.postMessage({type:'human',team:player,value:true});
-    this.remote({type:'joined',code:this.code,player,team:Math.floor(player/(this.capacity/2)),token:seat.token},c);this.room();if(this.state)this.remote({type:'state',state:this.state},c);return;
+    this.remote({type:'joined',code:this.code,player,team:Math.floor(player/(this.capacity/2)),token:seat.token},c);
+    if(this.quick){
+     this.matchedQuick=true;
+     clearTimeout(this.queueTimer);
+     this.startMatch();
+     this.peer.disconnect();
+    }
+    this.room();if(this.state)this.remote({type:'state',state:this.state},c);return;
    }
    if(this.seats[player].conn===c)this.command(player,m);
   });
@@ -100,6 +142,7 @@ export class DuelPeer {
    clearTimeout(handshake);
    if(player<0||this.seats[player].conn!==c||this.closed)return;
    const seat=this.seats[player];seat.conn=null;this.ready[player]=false;
+   if(this.quick){this.end('Your Quick Match opponent left.');return}
    if(this.capacity>2){
     if(this.started)this.worker.postMessage({type:'human',team:player,value:false});
     else{seat.token=null;seat.character=null}
@@ -114,8 +157,9 @@ export class DuelPeer {
   c.on('error',()=>c.close());
  }
  send(raw){if(this.closed)return;let m;try{m=JSON.parse(raw)}catch{return}
-  if(m.type==='create'&&this.host){
-   this.worker=new Worker(new URL('./peer-simulation.js?v=73',import.meta.url),{type:'module'});
+  if(m.type==='quick'&&!this.host){this.join(null);return}
+  if((m.type==='create'||m.type==='quick')&&this.host){
+   this.worker=new Worker(new URL('./peer-simulation.js?v=74',import.meta.url),{type:'module'});
    this.worker.onerror=()=>{this.remote({type:'ended',message:'The host simulation stopped.'});this.emit({type:'ended',message:'The match could not start. Refresh and create a new room.'});this.close()};
    this.worker.onmessage=e=>{const m=e.data;if(m.type!=='state')return;this.state=m.state;if(m.state.phase==='playing')this.starting=false;if(m.state.phase==='over'&&this.mode==='playing'&&!this.starting){this.mode='over';this.ready.fill(false);this.room()}this.emit(m);this.remote(m)};
    this.emit({type:'joined',code:this.code,player:0,team:0,token:crypto.randomUUID()});this.room();return;
@@ -124,7 +168,7 @@ export class DuelPeer {
   if(this.host)this.command(0,m);else this.remote(m);
  }
  join(token,attempt=1){
-  const conn=this.peer.connect('courtside-v66-'+this.code,{reliable:true,serialization:'json'});
+  const conn=this.peer.connect(this.quick?quickQueue:'courtside-v66-'+this.code,{reliable:true,serialization:'json'});
   if(!conn){
    this.emit({type:'error',message:'The matchmaking connection dropped. Check your internet connection and tap Join again.'});
    this.close();return;
@@ -135,6 +179,7 @@ export class DuelPeer {
    clearTimeout(this.joinTimer);
    this.conn=null;
    conn.close();
+   if(this.quick){this.retryQuick(true);return}
    if(attempt===1&&!this.peer.disconnected){
     this.emit({type:'status',message:'Still connecting… Retrying once. Keep both game tabs open.'});
     this.join(token,2);
@@ -144,10 +189,11 @@ export class DuelPeer {
    this.close();
   };
   this.joinTimer=setTimeout(fail,attempt===1?12000:16000);
-  conn.on('open',()=>{if(this.conn===conn)this.remote({type:'hello',token,character:this.character},conn)});
+  conn.on('open',()=>{if(this.conn===conn)this.remote({type:'hello',token,character:this.character,quick:this.quick},conn)});
   conn.on('data',message=>{
    if(this.conn!==conn||!message||typeof message!=='object')return;
-   if(message.type==='joined'){this.joined=true;clearTimeout(this.joinTimer)}
+   if(this.quick&&message.type==='queue-busy'){this.retryQuick(true);return}
+   if(message.type==='joined'){this.matchedQuick=this.quick;this.joined=true;clearTimeout(this.joinTimer);clearTimeout(this.queueTimer)}
    this.emit(message);
   });
   conn.on('close',()=>{
@@ -164,7 +210,7 @@ export class DuelPeer {
   if(m.type==='leave'){this.end('A player left the room. Create a new room.');return}
   if(m.type==='pause'){this.pause();return}
   if(m.type==='character'){
-   if(this.started)return;
+   if(this.started||this.quick)return;
    const requested=characterId(m.character);
    const pick=this.characterForSeat(team,requested);
    if(pick!==requested){this.room();return}
@@ -174,7 +220,7 @@ export class DuelPeer {
    this.room();return;
   }
   if(m.type==='rules'){
-   if(team!==0||this.started)return;
+   if(team!==0||this.started||this.quick)return;
    const rules={infinity:m.infinity===true,bajillion:m.bajillion===true,health:m.health===true};
    if(rules.infinity===this.rules.infinity&&rules.bajillion===this.rules.bajillion&&rules.health===this.rules.health)return;
    this.rules=rules;this.rulesRevision++;this.ready.fill(false);
@@ -200,5 +246,5 @@ export class DuelPeer {
   }
   if(m.type==='action'&&['jump','dodge','defend','super','down','up','cancel'].includes(m.action))this.worker.postMessage({type:'action',team,action:m.action});
  }
- close(){if(this.closed)return;this.closed=true;this.readyState=3;for(const s of this.seats)clearTimeout(s.expiry);clearTimeout(this.joinTimer);this.worker?.terminate();const peer=this.peer;if(peer)setTimeout(()=>peer.destroy(),150);this.onclose?.()}
+ close(){if(this.closed)return;this.closed=true;this.readyState=3;for(const s of this.seats)clearTimeout(s.expiry);clearTimeout(this.joinTimer);clearTimeout(this.queueTimer);clearTimeout(this.queueRetry);this.worker?.terminate();const peer=this.peer;if(peer)setTimeout(()=>peer.destroy(),150);this.onclose?.()}
 }
