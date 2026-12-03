@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=72';
+import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=73';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];
@@ -1458,6 +1458,7 @@ const viewBall=new THREE.Mesh(new THREE.SphereGeometry(.105,16,12),gold);viewBal
 // Camera-space arms are allocated once and rendered in a separate depth pass.
 const viewArms=new THREE.Group();camera.add(viewArms);
 const armUp=new THREE.Vector3(0,1,0),armDelta=new THREE.Vector3();
+const heldBallOffset=new THREE.Vector3(0,-.109,-.104);
 const fingerGeometry=new THREE.CapsuleGeometry(1,1,4,8);
 fingerGeometry.rotateX(Math.PI/2);
 function makeFinger(x,z,length,radius){
@@ -1480,6 +1481,7 @@ const armModels=[-1,1].map(side=>{
  const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.079,.079,.045,8),jerseyMaterials[0].trim);
  const forearm=new THREE.Mesh(new THREE.CylinderGeometry(.052,.068,1,8),skin);
  const hand=new THREE.Group();
+ hand.rotation.order='YXZ';
  const palm=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),skin);
  palm.scale.set(.058,.028,.063);palm.position.z=-.025;
  const fingers=[.077,.091,.086,.067].map((length,i)=>makeFinger(side*(i-1.5)*.025,-.068,length,.013));
@@ -1513,24 +1515,29 @@ function updateViewArms(dt,visible,held){
   const shoulder=new THREE.Vector3(side*.43*narrow,-.64,-.36),elbow=new THREE.Vector3(side*.38*narrow,-.42+bob,-.53);
   if(defend)elbow.y=-.31;
   armSegment(a.upper,shoulder,elbow);armSegment(a.forearm,elbow,a.wrist);a.cuff.position.copy(elbow);a.cuff.quaternion.copy(a.upper.quaternion);a.hand.position.copy(a.wrist);
-  const grip=held&&right?1:held?.48:0;
-  const curl=defend?(held?.25:.08):armsPose==='throw'?.12:.42+grip*.48;
-  a.hand.rotation.set(defend?-.78:held&&right?-.12:-.28,side*(defend?-.27:.12),side*(held?-.22:-.36));
+  const gripsBall=!!held&&right;
+  const openPalm=defend&&!gripsBall;
+  const curl=gripsBall?.76:openPalm?.08:armsPose==='throw'?.12:.34;
+  // Fingers flex toward local -Y. Turn the whole hand over only to grip the ball.
+  const pitch=gripsBall?-.16:openPalm?1.05:.2;
+  const roll=gripsBall?Math.PI-.18:side*(openPalm?.08:.33);
+  a.hand.rotation.set(pitch,side*(openPalm?-.13:.14),roll);
   for(const [index,finger] of a.fingers.entries()){
    finger.root.rotation.z=0;
-   finger.root.rotation.y=side*(index-1.5)*(defend?.16:.075);
-   finger.root.rotation.x=curl+(defend?0:index*.065);
-   finger.tip.rotation.x=curl*.9;
+   finger.root.rotation.y=side*(index-1.5)*(openPalm?.16:.075);
+   finger.root.rotation.x=-curl-(openPalm?0:index*.05);
+   finger.tip.rotation.x=-curl*.85;
    for(const mesh of finger.segments)mesh.material=controlled.complexion;
   }
-  a.thumb.root.rotation.set(.3+grip*.45,side*(defend?.9:.68-grip*.36),0);
-  a.thumb.tip.rotation.x=.25+grip*.48;
+  a.thumb.root.rotation.set(gripsBall?-.73:-.22,side*(openPalm?.88:gripsBall?.31:.55),0);
+  a.thumb.tip.rotation.x=gripsBall?-.65:-.19;
   for(const mesh of a.thumb.segments)mesh.material=controlled.complexion;
   a.forearm.material=a.palm.material=controlled.complexion;
   const {shirt,trim}=playerJersey(controlled.team,controlled.character);
   a.upper.material=shirt;a.cuff.material=trim;
  }
- viewBall.position.copy(armModels[1].wrist).add(new THREE.Vector3(0,.092,-.081));
+ const grippingHand=armModels[1].hand;
+ viewBall.position.copy(heldBallOffset).applyQuaternion(grippingHand.quaternion).add(grippingHand.position);
 }
 function roundSummary(s){
   return `${s.outs} outs · ${s.catches} catches · ${s.blocks} blocks · ${s.throws} throws`;
