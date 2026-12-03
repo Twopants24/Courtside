@@ -1,6 +1,8 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=73';
+import {characters,characterId,characterPicker,defaultHealth,supportAura} from './characters.js?v=74';
 let networkReplica=false,networkSettings=null,networkRound=-1;
+let soloUpgrades={move:1,throwScale:1,dodge:1,maxHealth:0};
+export function setSoloUpgrades(upgrades){soloUpgrades=upgrades}
 let soloCharacter='allrounder',onlineCharacters=null;
 const cpuRoster=['sprinter','powerhouse','acrobat','allrounder','support'];
 const cpuSettings={
@@ -834,7 +836,7 @@ function updateHealthBars(active,eyeView){
     group.quaternion.copy(player.g.quaternion).invert().multiply(camera.quaternion);
   }
 }
-function makePlayer(team,id,character=null,boss=false){
+function makePlayer(team,id,character=null,boss=false,upgrades=null){
   const [x,z]=spawnPoint(team,id),g=new THREE.Group();
   const rig=new THREE.Group();rig.rotation.order='YXZ';g.add(rig);
   const {limbs,knees,complexion}=addPlayerBody(rig,team,id,character,boss);
@@ -850,8 +852,11 @@ function makePlayer(team,id,character=null,boss=false){
     aura.visible=false;
     scene.add(aura);
   }
-  const stats=characters[characterId(character,true)];
-  const maxHealth=stats.maxHealth??defaultHealth;
+  const base=characters[characterId(character,true)];
+  const stats=upgrades?{
+    ...base,move:base.move*upgrades.move,throwScale:base.throwScale*upgrades.throwScale,dodge:base.dodge*upgrades.dodge,
+  }:base;
+  const maxHealth=(base.maxHealth??defaultHealth)+(upgrades?.maxHealth??0);
   return {g,rig,team,id,character,boss,bossAttackIndex:0,stats,maxHealth,complexion,limbs,knees,marker,x,z,visualYaw:g.rotation.y,gait:0,pace:0,runBlend:0,dodgeLean:0,alive:true,floorY:0,health:maxHealth,nextFireHit:0,lifeId:0,blockTime:0,jumpY:0,jumpV:0,jumpCd:0,
     aura,auraRadius:character==='support'?supportAura.start:0,
     roundStats:{throws:0,hits:0,outs:0,catches:0,blocks:0},
@@ -1102,7 +1107,7 @@ function endCareerMatch(winner){
   window.dispatchEvent(new CustomEvent('career-result',{detail:result}));
 }
 function reset(){clearCrowd();clearFire();for(let p of players){scene.remove(p.g);if(p.aura)scene.remove(p.aura);p.g.traverse(o=>{if(o.geometry&&!o.geometry.userData.shared)o.geometry.dispose();if(o===p.marker)o.material.dispose()});if(p.practiceLabel){p.practiceLabel.material.map.dispose();p.practiceLabel.material.dispose()}}for(let b of balls){scene.remove(b.mesh,b.trail,b.flame);b.flame.geometry.dispose();b.mesh.geometry.dispose();b.trail.geometry.dispose();b.trail.material.dispose()}for(let p of particles)scene.remove(p.m);particles=[];players=[];balls=[];if(trainingMode){
- controlled=makePlayer(0,humanId(),soloCharacter);controlled.superMeter=100;players.push(controlled);
+ controlled=makePlayer(0,humanId(),soloCharacter,false,soloUpgrades);controlled.superMeter=100;players.push(controlled);
  for(let i=0;i<practiceRoles.length;i++)players.push(makeDummy(i));
 }else{
  for(let team=0;team<teamCount();team++){
@@ -1119,7 +1124,8 @@ function reset(){clearCrowd();clearFire();for(let p of players){scene.remove(p.g
       else hasSupport=true;
     }
     const boss=team===1&&careerMatch?.bossHealth;
-    const player=makePlayer(team,slot,boss?'powerhouse':character,!!boss);
+    const upgrades=!onlineCharacters&&!globalThis.__COURTSIDE_SERVER__&&team===0&&slot===humanId()?soloUpgrades:null;
+    const player=makePlayer(team,slot,boss?'powerhouse':character,!!boss,upgrades);
     if(boss)player.maxHealth=player.health=boss;
     players.push(player);
   }
@@ -1220,9 +1226,13 @@ if(special==='Curveball'){
   b.vel.applyAxisAngle(upAxis,p.bossAttackIndex%4===3?.4:-.4);
   b.homingTarget=controlled;b.homingLife=controlled.lifeId;b.homingTime=1.35;
 }p.cool=.8+Math.random()*.6;p.wind=0;beep(280+power*350,.13,'triangle');}
-function finish(winner){if(infinityMode)return;
+function finish(winner){if(infinityMode||phase!=='playing')return;
 if(winner===0&&careerMatch?.bossDefeat&&!careerMatch.defeatShown){playBossScene(true);return}
-phase='over';clearFire();for(const p of players){p.outTime=0;p.superArmed=false;p.catchTime=0;p.blockTime=0;p.jumpY=0;p.jumpV=0;p.jumpCd=0;p.g.position.y=p.floorY;}$('returnNotice').hidden=true;charging=false;charge=0;keys={};if(winner!==null)score[winner]++;sync();$('overlay').style.display='flex';document.querySelector('.eyebrow').textContent=`ROUND ${round} COMPLETE · ${score.map((points,i)=>teamNames[i]+' '+points).join(' · ')}`;document.querySelector('h1').innerHTML=winner===null?'ROUND<br><em>DRAW.</em>':winner===0?'COURT<br><em>CONQUERED.</em>':'NEXT<br><em>ROUND.</em>';document.querySelector('.intro p').innerHTML=winner===null?'No team wins this round.':winner===0?'North takes the win. Your court, your rules.':teamNames[winner]+' takes this round.';document.querySelector('.tips').style.display='none';$('start').innerHTML='REMATCH <span>↗</span>';beep(winner===0?700:170,.4);if(careerMatch)endCareerMatch(winner);}
+phase='over';clearFire();for(const p of players){p.outTime=0;p.superArmed=false;p.catchTime=0;p.blockTime=0;p.jumpY=0;p.jumpV=0;p.jumpCd=0;p.g.position.y=p.floorY;}$('returnNotice').hidden=true;charging=false;charge=0;keys={};if(winner!==null)score[winner]++;sync();$('overlay').style.display='flex';document.querySelector('.eyebrow').textContent=`ROUND ${round} COMPLETE · ${score.map((points,i)=>teamNames[i]+' '+points).join(' · ')}`;document.querySelector('h1').innerHTML=winner===null?'ROUND<br><em>DRAW.</em>':winner===0?'COURT<br><em>CONQUERED.</em>':'NEXT<br><em>ROUND.</em>';document.querySelector('.intro p').innerHTML=winner===null?'No team wins this round.':winner===0?'North takes the win. Your court, your rules.':teamNames[winner]+' takes this round.';document.querySelector('.tips').style.display='none';$('start').innerHTML='REMATCH <span>↗</span>';beep(winner===0?700:170,.4);
+if(winner===0&&!trainingMode&&!onlineCharacters&&!networkReplica&&!globalThis.__COURTSIDE_SERVER__){
+  window.dispatchEvent(new CustomEvent('solo-win',{detail:{career:!!careerMatch}}));
+}
+if(careerMatch)endCareerMatch(winner);}
 function checkWin(){
   if(infinityMode||trainingMode)return;
   const counts=Array(teamCount()).fill(0);

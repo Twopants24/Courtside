@@ -1,4 +1,4 @@
-import {startCareerMatch} from './game.js?v=73';
+import {setSoloUpgrades,startCareerMatch} from './game.js?v=74';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -10,6 +10,10 @@ quick.className = 'quick-play';
 quick.innerHTML = '<button type="button" id="quickTraining">Training <span>→</span></button><button type="button" id="careerLaunch">Career <span>→</span></button>';
 quick.prepend($('start'));
 quick.append($('onlineLaunch'));
+const shopLaunch=document.createElement('button');
+shopLaunch.type='button';
+shopLaunch.id='shopLaunch';
+quick.append(shopLaunch);
 copy.querySelector('p').after(quick);
 copy.querySelector('p').textContent = 'Pick a court and a character, then play solo or invite a friend.';
 $('onlineLaunch').textContent = 'Play Online →';
@@ -18,6 +22,93 @@ $('quickTraining').onclick = () => {
   matchMode.dispatchEvent(new Event('change'));
   $('start').click();
 };
+
+const winCoins=100;
+const shopKey='courtside-shop-v1';
+const catalog=[
+  {id:'move',name:'Running Shoes',bonus:'+5% movement speed per level'},
+  {id:'throwScale',name:'Power Grip',bonus:'+5% throw speed per level'},
+  {id:'dodge',name:'Quick Reflexes',bonus:'6% shorter dodge cooldown per level'},
+  {id:'maxHealth',name:'Padded Jersey',bonus:'+10 HP per level in Health Mode'},
+];
+const maxUpgradeLevel=3;
+let savedShop;
+try{savedShop=JSON.parse(localStorage.getItem(shopKey))}catch{}
+const wallet={
+  coins:Number.isSafeInteger(savedShop?.coins)?Math.max(0,savedShop.coins):0,
+  levels:Object.fromEntries(catalog.map(({id})=>{
+    const level=savedShop?.levels?.[id];
+    return [id,Number.isInteger(level)?Math.max(0,Math.min(maxUpgradeLevel,level)):0];
+  })),
+};
+
+const shop=document.createElement('dialog');
+shop.id='shopBoard';
+shop.setAttribute('aria-labelledby','shopTitle');
+shop.innerHTML=`
+  <div class="career-heading">
+    <h2 id="shopTitle">Upgrade Shop</h2>
+    <form method="dialog"><button type="submit">Close</button></form>
+  </div>
+  <p>Earn ${winCoins} coins per solo or Career win. Upgrades apply in solo, Career, and Training.</p>
+  <p id="shopBalance" role="status"></p>
+  <ul id="shopItems"></ul>
+  <p id="shopStatus" role="status" hidden></p>
+`;
+document.body.append(shop);
+const upgradeRows=catalog.map(({id,name,bonus})=>{
+  const row=document.createElement('li');
+  row.innerHTML=`<div><strong>${name}</strong><small>${bonus}</small><small class="upgrade-level"></small></div><button type="button"></button>`;
+  const button=row.querySelector('button');
+  const levelText=row.querySelector('.upgrade-level');
+  const price=()=>winCoins*(wallet.levels[id]+1);
+  button.onclick=()=>{
+    if(wallet.levels[id]>=maxUpgradeLevel||wallet.coins<price())return;
+    wallet.coins-=price();
+    wallet.levels[id]++;
+    setShopStatus(`${name} upgraded to level ${wallet.levels[id]}.${saveShop()}`);
+    updateShop();
+    if(button.disabled)shop.querySelector('form button').focus();
+  };
+  $('shopItems').append(row);
+  return ()=>{
+    const level=wallet.levels[id];
+    levelText.textContent=`Level ${level} of ${maxUpgradeLevel}`;
+    button.disabled=level===maxUpgradeLevel||wallet.coins<price();
+    button.textContent=level===maxUpgradeLevel?'Maxed':`Buy · ${price()} coins`;
+    button.setAttribute('aria-label',`${name} · ${button.textContent}`);
+  };
+});
+function saveShop(){
+  try{localStorage.setItem(shopKey,JSON.stringify(wallet));return ''}
+  catch{return ' Coins and upgrades are saved for this visit only.'}
+}
+function setShopStatus(message){
+  $('shopStatus').hidden=!message;
+  $('shopStatus').textContent=message;
+}
+function updateShop(){
+  shopLaunch.textContent=`Shop · ${wallet.coins} coins`;
+  $('shopBalance').textContent=`${wallet.coins} coins`;
+  upgradeRows.forEach(update=>update());
+  const levels=wallet.levels;
+  setSoloUpgrades({
+    move:1+.05*levels.move,
+    throwScale:1+.05*levels.throwScale,
+    dodge:1-.06*levels.dodge,
+    maxHealth:10*levels.maxHealth,
+  });
+}
+shopLaunch.onclick=()=>{setShopStatus('');shop.showModal()};
+let careerCoinNotice='';
+window.addEventListener('solo-win',({detail})=>{
+  wallet.coins+=winCoins;
+  const reward=`+${winCoins} coins.${saveShop()}`;
+  updateShop();
+  if(detail.career)careerCoinNotice=reward;
+  else copy.querySelector('p').append(' '+reward);
+});
+updateShop();
 
 const setupTitle = document.createElement('h2');
 setupTitle.className = 'setup-title';
@@ -208,7 +299,7 @@ function makeCareerRow(fixture,i,cleared){
   btn.dataset.fixture=String(i);
   btn.disabled=locked;
   const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=73" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=74" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
   btn.onclick=()=>{
     activeFixture=i;
     career.close();
@@ -222,6 +313,8 @@ window.addEventListener('career-result',({detail})=>{
   if(activeFixture<0)return;
   const fixture=fixtures[activeFixture],row=record[activeFixture];
   activeFixture=-1;
+  const coinNotice=careerCoinNotice;
+  careerCoinNotice='';
   if(!detail.played){openCareer('Match left. Pick it again to retry.');return}
   const wasComplete=careerComplete();
   row.attempts++;
@@ -231,5 +324,5 @@ window.addEventListener('career-result',({detail})=>{
   const unlocked=careerComplete()&&!wasComplete;
   if(unlocked)unlockLegend();
   const {outs,catches,blocks}=detail.stats;
-  openCareer(`${fixture.name} · ${detail.won?'Won':'Try again'} · Outs ${outs} · Catches ${catches} · Blocks ${blocks}.${unlocked?' Courtside Legend unlocked!':''}${saveNotice}`);
+  openCareer(`${fixture.name} · ${detail.won?'Won':'Try again'} · Outs ${outs} · Catches ${catches} · Blocks ${blocks}.${unlocked?' Courtside Legend unlocked!':''}${saveNotice}${coinNotice?' '+coinNotice:''}`);
 });
