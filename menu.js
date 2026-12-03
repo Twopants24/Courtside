@@ -1,6 +1,6 @@
-import {setShopLevels,startCareerMatch,unlockCareerLegend} from './game.js?v=75';
+import {setShopLevels,startCareerMatch,unlockCareerLegend} from './game.js?v=76';
 
-import {maxUpgradeLevel,normalizeUpgradeLevels} from './characters.js?v=75';
+import {maxUpgradeLevel,normalizeUpgradeLevels} from './characters.js?v=76';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -174,7 +174,7 @@ const chapters=[
     {name:'All-Star Final',court:'The Arena',stage:'arena',size:5,difficulty:'competitive'}
   ]}
 ];
-const bossFixture={name:'The Final Boss',court:'The Arena',stage:'arena',size:1,difficulty:'competitive',bossHealth:1000};
+const bossFixture={name:'The Final Boss',court:'The Foundry',stage:'foundry',size:1,difficulty:'competitive',bossHealth:1000};
 const fixtures=[...chapters.flatMap(chapter=>chapter.matches),bossFixture];
 const careerSave='courtside-career-v1';
 let savedCareer;
@@ -293,7 +293,7 @@ function makeCareerRow(fixture,i,cleared){
   btn.dataset.fixture=String(i);
   btn.disabled=locked;
   const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=75" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=76" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
   btn.onclick=()=>{
     activeFixture=i;
     career.close();
