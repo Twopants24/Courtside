@@ -1,5 +1,5 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,normalizeUpgradeLevels,upgradedStats,supportAura} from './characters.js?v=75';
+import {characters,characterId,characterPicker,normalizeUpgradeLevels,upgradedStats,supportAura} from './characters.js?v=76';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let shopLevels=null,legendUnlocked=false;
 export function setShopLevels(levels){shopLevels=normalizeUpgradeLevels(levels)}
@@ -86,6 +86,42 @@ sign('NORTH FANS',-7,3,-19,8,1.1);sign('SOUTH FANS',7,3,-19,8,1.1);
 const arenaStage=new THREE.Group();
 for(const object of scene.children.slice(arenaStart)) arenaStage.add(object);
 scene.add(arenaStage);arenaStage.visible=false;
+const bossStageStart=scene.children.length;
+const foundrySteel=mat(0x272a3d),foundryDeck=mat(0x3e3e55);
+const amberLight=new THREE.MeshBasicMaterial({color:0xff963e});
+const violetLight=new THREE.MeshBasicMaterial({color:0xab8dff});
+box(34,.6,42,foundrySteel,0,-.48,0);
+box(24.3,.2,32.3,foundryDeck,0,-.1,0);
+for(const side of [-1,1]){
+  const light=side===1?violetLight:amberLight;
+  box(24,.014,15.7,mat(side===1?0x45425e:0x5d404b),0,.006,8*side);
+  box(24,.026,.09,light,0,.022,16*side);
+  for(const x of [-12,12])box(.075,.026,16,light,x,.022,8*side);
+  for(const x of [-14,14]){
+    box(1.2,.35,17,foundrySteel,x,-.05,8.75*side);
+    box(.09,.026,17,light,x,.15,8.75*side);
+  }
+}
+for(const x of [-15,15]){
+  for(const z of [-13,-6,6,13]){
+    box(1.25,6.2,1.25,foundrySteel,x,3,z);
+    box(.12,4.5,.45,z<0?amberLight:violetLight,x-Math.sign(x)*.65,3.45,z);
+  }
+}
+box(29,3,.85,foundrySteel,0,1.4,-18);
+box(14,.65,1.5,foundrySteel,0,5.5,-18);
+for(const x of [-6.2,6.2])box(.55,5.6,1.25,foundrySteel,x,2.8,-18);
+sign('THE FOUNDRY',0,6.75,-17.15,12,2.1);
+box(24,.025,.085,amberLight,0,.023,0);
+for(const radius of [2.2,3.35]){
+  const emblem=new THREE.Mesh(new THREE.RingGeometry(radius,radius+.075,8),radius<3?amberLight:violetLight);
+  emblem.rotation.x=-Math.PI/2;
+  emblem.position.y=.038;
+  scene.add(emblem);
+}
+const foundryStage=new THREE.Group();
+for(const object of scene.children.slice(bossStageStart))foundryStage.add(object);
+scene.add(foundryStage);foundryStage.visible=false;
 const courseStart=scene.children.length,obstacles=[];
 box(38,.4,44,mat(0x1e4445),0,-.35,0);box(25,.18,33,mat(0x436e67),0,-.1,0);
 for(const z of [-16,0,16])box(24,.03,.1,white,0,.03,z);
@@ -476,14 +512,15 @@ function changeTeamSize(value){
 document.querySelectorAll('.size-select').forEach(select=>select.addEventListener('change',()=>changeTeamSize(select.value)));
 
 function switchStage(next) {
-  if(!['gym','arena','course','triangle','square','range','stairs'].includes(next)||next===stage)return;
+  if((!['gym','arena','course','triangle','square','range','stairs'].includes(next)&&!(next==='foundry'&&careerMatch?.bossHealth))||next===stage)return;
   stage=next;gymStage.visible=stage==='gym';arenaStage.visible=stage==='arena';courseStage.visible=stage==='course';triangleStage.visible=stage==='triangle';squareStage.visible=stage==='square';rangeStage.visible=stage==='range';stairsStage.visible=stage==='stairs';
-  const isArena=stage==='arena';
+  const isArena=stage==='arena',isFoundry=stage==='foundry';
+  foundryStage.visible=isFoundry;
   scene.fog.near=45*courtScale();scene.fog.far=95*courtScale();
-  scene.fog.color.set(stage==='stairs'?0x293953:stage==='range'?0x25213e:isArena?0x15283e:stage==='course'?0x78958b:0x819eaa);renderer.setClearColor(scene.fog.color);
-  sun.color.set(isArena?0xdbeaff:0xfff5da);
+  scene.fog.color.set(isFoundry?0x1d1729:stage==='stairs'?0x293953:stage==='range'?0x25213e:isArena?0x15283e:stage==='course'?0x78958b:0x819eaa);renderer.setClearColor(scene.fog.color);
+  sun.color.set(isFoundry?0xffd9b7:isArena?0xdbeaff:0xfff5da);
   document.querySelectorAll('.stage-select').forEach(select=>select.value=stage);document.querySelectorAll('.stage-card').forEach(card=>card.setAttribute('aria-pressed',String(card.dataset.stage===stage)));
-  $('stageLabel').textContent=stage==='stairs'?'THE STAIRCASE / NO MAN’S LAND':stage==='range'?"AETHER ISLE / NO MAN’S LAND":stage==='square'?"SQUARE / NO MAN’S LAND":stage==='triangle'?"TRIANGLE / NO MAN’S LAND":isArena?'THE ARENA / STADIUM':stage==='course'?'OBSTACLE COURSE / THE GAUNTLET':'THE GYM / CLASSIC';
+  $('stageLabel').textContent=isFoundry?'THE FOUNDRY / FINAL BOSS':stage==='stairs'?'THE STAIRCASE / NO MAN’S LAND':stage==='range'?"AETHER ISLE / NO MAN’S LAND":stage==='square'?"SQUARE / NO MAN’S LAND":stage==='triangle'?"TRIANGLE / NO MAN’S LAND":isArena?'THE ARENA / STADIUM':stage==='course'?'OBSTACLE COURSE / THE GAUNTLET':'THE GYM / CLASSIC';
   score=Array(teamCount()).fill(0);round=0;keys={};reset();
   if(phase==='over') {
     phase='intro';document.querySelector('.eyebrow').textContent='NEW STAGE. NEW MATCH.';
@@ -491,7 +528,7 @@ function switchStage(next) {
     document.querySelector('.intro p').innerHTML=`${teamSize} versus ${teamSize}. One team left standing.<br>Grab a ball, line up a shot, and keep moving.`;
     document.querySelector('.eyebrow').textContent='COURTSIDE DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play Solo ↗';
   }
-  message(`${stage==='stairs'?'THE STAIRCASE':stage==='range'?'AETHER ISLE':stage==='square'?'SQUARE':stage==='triangle'?'TRIANGLE':isArena?'ARENA':stage==='course'?'OBSTACLE COURSE':'GYM'} SELECTED · MATCH RESET`,3);
+  message(`${isFoundry?'THE FOUNDRY':stage==='stairs'?'THE STAIRCASE':stage==='range'?'AETHER ISLE':stage==='square'?'SQUARE':stage==='triangle'?'TRIANGLE':isArena?'ARENA':stage==='course'?'OBSTACLE COURSE':'GYM'} SELECTED · MATCH RESET`,3);
 }
 document.querySelectorAll('.stage-card').forEach(card=>{
   card.addEventListener('click',()=>switchStage(card.dataset.stage));
@@ -1570,13 +1607,16 @@ function updateIncomingWarning(){
   }
   warning.hidden=soonest===.48;
 }
-function renderRoundHud(){
-  if(!document.body)return;
+function syncCourtMusic(){
   const musicScene=stage+'|'+phase;
   if(musicScene!==lastMusicScene){
     lastMusicScene=musicScene;
     window.dispatchEvent(new CustomEvent('court-music',{detail:{stage,phase}}));
   }
+}
+function renderRoundHud(){
+  if(!document.body)return;
+  syncCourtMusic();
   const s=controlled.roundStats;
   let stats=roundSummary(s);
   if(trainingMode){
@@ -1641,7 +1681,7 @@ function playBossScene(defeated){
   keys={};
   charging=false;
   document.body.classList.add('boss-cinematic');
-  $('bossSceneTag').textContent=defeated?'CAREER COMPLETE':'THE ARENA · FINAL CHALLENGE';
+  $('bossSceneTag').textContent=defeated?'CAREER COMPLETE':'THE FOUNDRY · FINAL CHALLENGE';
   $('bossSceneTitle').textContent=defeated?'Boss defeated':'The Final Boss';
   $('bossSceneDetail').textContent=defeated?'COURTSIDE CHAMPION':'1,000 HP · NO TIME LIMIT';
   $('bossScene').hidden=false;
@@ -1665,6 +1705,7 @@ function closeBossScene(){
 }
 $('skipBossScene').onclick=closeBossScene;
 function renderBossScene(dt){
+  syncCourtMusic();
   const {boss,defeated,duration,reducedMotion}=bossScene;
   bossScene.elapsed+=dt;
   const elapsed=bossScene.elapsed;
