@@ -1,6 +1,6 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,normalizeUpgradeLevels,upgradedStats,supportAura} from './characters.js?v=84';
-import {createCourtArt} from './court-art.js?v=84';
+import {characters,characterId,characterPicker,normalizeUpgradeLevels,upgradedStats,supportAura} from './characters.js?v=85';
+import {createCourtArt} from './court-art.js?v=85';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let shopLevels=null,legendUnlocked=false;
 export function setShopLevels(levels){shopLevels=normalizeUpgradeLevels(levels)}
@@ -64,6 +64,22 @@ function batchCourtBoxes(group){
     }
   }
 }
+function paintCourtWordmark(color){
+  if(!art)return;
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  ctx.strokeStyle=color;ctx.lineWidth=5;ctx.lineCap='round';
+  for(const y of [62,194]){
+    ctx.beginPath();ctx.moveTo(120,y);ctx.lineTo(392,y);ctx.stroke();
+  }
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;
+  ctx.font='italic 900 66px sans-serif';ctx.fillText('COURTSIDE',256,123,392);
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+  const logo=new THREE.Mesh(new THREE.PlaneGeometry(5.65,2.825),
+    new THREE.MeshBasicMaterial({map,transparent:true,opacity:.48,depthWrite:false,toneMapped:false}));
+  logo.rotation.x=-Math.PI/2;logo.position.set(0,.033,4.3);scene.add(logo);
+}
 const gymObjectsStart = scene.children.length;
 box(36,.4,44,surface(0x31576b,art?.rubber),0,-.35,0);
 box(25,.18,33,wood,0,-.1,0);
@@ -120,12 +136,13 @@ if(art){
     net.position.set(x,4.47,-19.05);scene.add(net);
   }
 }
-sign('COURTSIDE',0,5.6,-21.08,10,2.05);
+sign('COURTSIDE',0,5.6,-21.08,10,2.05,'#f5e3b4');
+paintCourtWordmark('#fcf1d3');
 const gymStage = new THREE.Group();
 for (const object of scene.children.slice(gymObjectsStart)) gymStage.add(object);
 scene.add(gymStage);
 const arenaStart = scene.children.length;
-const arenaFloor=surface(0x172e4a,art?.rubber),arenaNorth=surface(0x247f80,art?.rubber),arenaSouth=surface(0x6c4c9b,art?.rubber);
+const arenaFloor=surface(0x172e4a,art?.rubber),arenaNorth=surface(0x347984,art?.rubber),arenaSouth=surface(0x5c5086,art?.rubber);
 const stadiumSteel = mat(0x142535), seatBlue = mat(0x275578), seatPurple = mat(0x675080);
 const ledMint = new THREE.MeshBasicMaterial({color:0x83ffd3}), ledCoral = new THREE.MeshBasicMaterial({color:0xff937f});
 box(56,.5,60,stadiumSteel,0,-.45,0);
@@ -202,6 +219,7 @@ if(art){
   for(let x=-22;x<=22;x+=4)box(.2,2.8,.3,stadiumSteel,x,10.1,-31.2);
 }
 sign('NORTH FANS',-7,3,-19,8,1.1);sign('SOUTH FANS',7,3,-19,8,1.1);
+paintCourtWordmark('#f7e6bf');
 const arenaStage=new THREE.Group();
 for(const object of scene.children.slice(arenaStart)) arenaStage.add(object);
 scene.add(arenaStage);arenaStage.visible=false;
@@ -665,9 +683,9 @@ function setBajillion(enabled){
   score=Array(teamCount()).fill(0);round=0;keys={};reset();
   if(phase==='over'){
     phase='intro';document.querySelector('.eyebrow').textContent='NEW BALLS. NEW MATCH.';
-    document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';
+    document.querySelector('h1').textContent='Courtside';
     document.querySelector('.intro p').innerHTML=`${teamSize} versus ${teamSize}. One team left standing.<br>Grab a ball, line up a shot, and keep moving.`;
-    document.querySelector('.eyebrow').textContent='COURTSIDE DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play Solo ↗';
+    document.querySelector('.eyebrow').textContent='DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play solo';
   }
   message(`${enabled?'BAJILLION BALLS ON':'NORMAL BALLS'} · ${balls.length} BALLS · MATCH RESET`,3);
 }
@@ -702,8 +720,8 @@ function changeTeamSize(value){
   score=Array(teamCount()).fill(0);round=0;keys={};reset();
   if(phase==='over'){
     phase='intro';document.querySelector('.eyebrow').textContent='NEW TEAMS. NEW MATCH.';
-    document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';
-    document.querySelector('.eyebrow').textContent='COURTSIDE DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play Solo ↗';
+    document.querySelector('h1').textContent='Courtside';
+    document.querySelector('.eyebrow').textContent='DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play solo';
   }
   if(phase==='intro')document.querySelector('.intro p').innerHTML=`${teamSize} versus ${teamSize}. One team left standing.<br>Grab a ball, line up a shot, and keep moving.`;
   message(`${next}v${next} SELECTED · MATCH RESET`,3);
@@ -722,9 +740,9 @@ function switchStage(next) {
   score=Array(teamCount()).fill(0);round=0;keys={};reset();
   if(phase==='over') {
     phase='intro';document.querySelector('.eyebrow').textContent='NEW STAGE. NEW MATCH.';
-    document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';
+    document.querySelector('h1').textContent='Courtside';
     document.querySelector('.intro p').innerHTML=`${teamSize} versus ${teamSize}. One team left standing.<br>Grab a ball, line up a shot, and keep moving.`;
-    document.querySelector('.eyebrow').textContent='COURTSIDE DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play Solo ↗';
+    document.querySelector('.eyebrow').textContent='DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play solo';
   }
   message(`${isFoundry?'THE FOUNDRY':stage==='stairs'?'THE STAIRCASE':stage==='range'?'AETHER ISLE':stage==='square'?'SQUARE':stage==='triangle'?'TRIANGLE':isArena?'ARENA':stage==='course'?'OBSTACLE COURSE':'GYM'} SELECTED · MATCH RESET`,3);
 }
@@ -1374,11 +1392,11 @@ if($('trainingExit'))$('trainingExit').onclick=()=>{
   phase='intro';score=Array(teamCount()).fill(0);round=0;selectMatchMode('match');
   $('overlay').style.display='flex';$('pauseScreen').hidden=true;
   $('overlay').scrollTop=0;
-  $('start').textContent='Play Solo ↗';
+  $('start').textContent='Play solo';
   $('quickTraining').hidden=false;
-  document.querySelector('.eyebrow').textContent='COURTSIDE DODGEBALL';
-  document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';
-  document.querySelector('.intro p').textContent='Pick a court and a character, then play solo or invite a friend.';
+  document.querySelector('.eyebrow').textContent='DODGEBALL';
+  document.querySelector('h1').textContent='Courtside';
+  document.querySelector('.intro p').textContent='Pick a court and a player to start a match.';
   document.querySelector('.tips').style.display='flex';
   document.querySelector('.intro-setup .size-select').closest('label').hidden=false;
   $('pause').innerHTML='Ⅱ <span>PAUSE</span>';
@@ -1415,10 +1433,10 @@ function endCareerMatch(winner){
   $('pauseScreen').hidden=true;
   $('pause').innerHTML='Ⅱ <span>PAUSE</span>';
   $('overlay').style.display='flex';
-  $('start').textContent=trainingMode?'Start Training ↗':'Play Solo ↗';
-  document.querySelector('.eyebrow').textContent='COURTSIDE DODGEBALL';
-  document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';
-  document.querySelector('.intro p').textContent='Pick a court and a character, then play solo or invite a friend.';
+  $('start').textContent=trainingMode?'Start training':'Play solo';
+  document.querySelector('.eyebrow').textContent='DODGEBALL';
+  document.querySelector('h1').textContent='Courtside';
+  document.querySelector('.intro p').textContent='Pick a court and a player to start a match.';
   document.querySelector('.tips').style.display='flex';
   window.dispatchEvent(new CustomEvent('career-result',{detail:result}));
 }
@@ -2027,6 +2045,7 @@ function renderRoundHud(){
   const hudKey=phase+'|'+networkReplica+'|'+stats;
   if(lastRoundHud!==hudKey){
     lastRoundHud=hudKey;
+    document.body.classList.toggle('menu-visible',phase==='intro'||isOver&&!networkReplica);
     hud.hidden=phase!=='playing';
     $('roundMetrics').textContent=stats;
     if(recap){recap.hidden=!isOver||networkReplica;recap.textContent=stats}
@@ -2253,7 +2272,7 @@ export const onlineEngine={
   document.querySelector('.playercard small').textContent='ONLINE / '+(controlled.team?'SOUTH':'NORTH');
  },
  aim(){return {x:aim.x,y:aim.y,z:aim.z}},
- leave(){onlineCharacters=null;onlineUpgrades=null;networkReplica=false;for(const p of players)p.networkHuman=false;phase='intro';if(networkSettings){const saved=networkSettings;teamSize=saved.teamSize;infinityMode=saved.infinityMode;bajillionMode=saved.bajillionMode;healthMode=saved.healthMode;switchStage(saved.stage)}reset();$('overlay').style.display='flex';$('pauseScreen').hidden=true;document.querySelector('h1').innerHTML='OWN THE<br><em>COURT.</em>';document.querySelector('.eyebrow').textContent='COURTSIDE DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play Solo ↗';document.querySelector('.playercard small').textContent='ON COURT / NORTH';document.querySelectorAll('.size-select').forEach(e=>e.value=String(teamSize));document.querySelectorAll('.infinity-toggle').forEach(e=>e.checked=infinityMode);document.querySelectorAll('.bajillion-toggle').forEach(e=>e.checked=bajillionMode)}
+ leave(){onlineCharacters=null;onlineUpgrades=null;networkReplica=false;for(const p of players)p.networkHuman=false;phase='intro';if(networkSettings){const saved=networkSettings;teamSize=saved.teamSize;infinityMode=saved.infinityMode;bajillionMode=saved.bajillionMode;healthMode=saved.healthMode;switchStage(saved.stage)}reset();$('overlay').style.display='flex';$('pauseScreen').hidden=true;document.querySelector('h1').textContent='Courtside';document.querySelector('.eyebrow').textContent='DODGEBALL';document.querySelector('.intro p').innerHTML='Grab a ball, line up a shot, and keep moving.';document.querySelector('.tips').style.display='flex';$('start').innerHTML='Play solo';document.querySelector('.playercard small').textContent='ON COURT / NORTH';document.querySelectorAll('.size-select').forEach(e=>e.value=String(teamSize));document.querySelectorAll('.infinity-toggle').forEach(e=>e.checked=infinityMode);document.querySelectorAll('.bajillion-toggle').forEach(e=>e.checked=bajillionMode)}
 };
 
 // Direct input bridge: mobile and desktop use the same gameplay actions.

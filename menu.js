@@ -1,6 +1,6 @@
-import {setShopLevels,startCareerMatch,unlockCareerLegend} from './game.js?v=84';
+import {setShopLevels,startCareerMatch,unlockCareerLegend} from './game.js?v=85';
 
-import {maxUpgradeLevel,normalizeUpgradeLevels} from './characters.js?v=84';
+import {maxUpgradeLevel,normalizeUpgradeLevels} from './characters.js?v=85';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -9,7 +9,7 @@ const setup = intro.querySelector('.intro-setup');
 const matchMode = $('matchMode');
 const quick = document.createElement('div');
 quick.className = 'quick-play';
-quick.innerHTML = '<button type="button" id="quickTraining">Training <span>→</span></button><button type="button" id="careerLaunch">Career <span>→</span></button>';
+quick.innerHTML = '<button type="button" id="quickTraining">Training</button><button type="button" id="careerLaunch">Career</button>';
 quick.prepend($('start'));
 quick.append($('onlineLaunch'));
 const shopLaunch=document.createElement('button');
@@ -17,8 +17,8 @@ shopLaunch.type='button';
 shopLaunch.id='shopLaunch';
 quick.append(shopLaunch);
 copy.querySelector('p').after(quick);
-copy.querySelector('p').textContent = 'Pick a court and a character, then play solo or invite a friend.';
-$('onlineLaunch').textContent = 'Play Online →';
+copy.querySelector('p').textContent = 'Pick a court and a player to start a match.';
+$('onlineLaunch').textContent = 'Play online';
 $('quickTraining').onclick = () => {
   matchMode.value = 'training';
   matchMode.dispatchEvent(new Event('change'));
@@ -228,7 +228,7 @@ function updateMode() {
   $('quickTraining').hidden = training;
   picks[0].closest('label').hidden = training;
   difficulty.hidden = training;
-  $('start').textContent = training ? 'Start Training ↗' : 'Play Solo ↗';
+  $('start').textContent = training ? 'Start training' : 'Play solo';
 }
 matchMode.addEventListener('change', updateMode);
 updateMode();
@@ -301,7 +301,7 @@ function makeCareerRow(fixture,i,cleared){
   btn.dataset.fixture=String(i);
   btn.disabled=locked;
   const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=84" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=85" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
   btn.onclick=()=>{
     activeFixture=i;
     career.close();
