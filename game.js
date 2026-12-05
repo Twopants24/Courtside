@@ -1,6 +1,6 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,normalizeUpgradeLevels,upgradedStats,supportAura} from './characters.js?v=81';
-import {createCourtArt} from './court-art.js?v=81';
+import {characters,characterId,characterPicker,normalizeUpgradeLevels,upgradedStats,supportAura} from './characters.js?v=82';
+import {createCourtArt} from './court-art.js?v=82';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let shopLevels=null,legendUnlocked=false;
 export function setShopLevels(levels){shopLevels=normalizeUpgradeLevels(levels)}
@@ -894,6 +894,14 @@ const playerSkin=[0xdba37f,0x9d6147,0xefbb94,0x714331,0xc48863].map(color=>mat(c
 const modelGeometries=new Map();
 const modelMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83});
 const partSphere=new THREE.SphereGeometry(1,12,9);
+const headGeometry=new THREE.SphereGeometry(1,20,16);
+const headVertices=headGeometry.attributes.position;
+for(let i=0;i<headVertices.count;i++){
+  const x=headVertices.getX(i),y=headVertices.getY(i),z=headVertices.getZ(i);
+  const jaw=Math.max(0,-y);
+  headVertices.setXYZ(i,x*(1-.22*jaw*jaw),y,z>0?Math.pow(z,.74):z);
+}
+headGeometry.computeVertexNormals();
 const jerseyProfile=new THREE.LatheGeometry([
   [0,-.5],[.81,-.5],[.85,-.43],[.88,-.2],[.96,.12],[1,.27],[.91,.39],[.52,.49],[0,.5]
 ].map(([radius,y])=>new THREE.Vector2(radius,y)),16);
@@ -916,7 +924,8 @@ function modelMesh(key,build){
       (color,...dims)=>add(partSphere,new THREE.Color(color),...dims),
       (color,...dims)=>add(partCylinder,new THREE.Color(color),...dims),
       (color,...dims)=>add(partBox,new THREE.Color(color),...dims),
-      (color,...dims)=>add(jerseyProfile,new THREE.Color(color),...dims)
+      (color,...dims)=>add(jerseyProfile,new THREE.Color(color),...dims),
+      (color,...dims)=>add(headGeometry,new THREE.Color(color),...dims)
     );
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -937,7 +946,7 @@ function addPlayerBody(g,team,id,character,boss){
   const broad=character==='powerhouse';
   const faceShade=skinColor.clone().multiplyScalar(.7);
   const hairLight=new THREE.Color(hair).lerp(new THREE.Color(0xd49665),.14);
-  g.add(modelMesh(`body:${team}:${look}:${style}`,(oval,tube,boxPart,tailored)=>{
+  g.add(modelMesh(`body:${team}:${look}:${style}`,(oval,tube,boxPart,tailored,face)=>{
     tailored(jersey,0,1.289,0,.356*chest,.67,.265);
     oval(shorts,0,.907,0,.319*waist,.158,.224);
     tube(accent,0,1.007,0,.306*waist,.039,.219);
@@ -947,22 +956,19 @@ function addPlayerBody(g,team,id,character,boss){
     }
     tube(skinColor,0,1.638,0,.092,.165,.094);
     tube(accent,0,1.608,0,.134,.048,.128);
-    oval(skinColor,0,1.872,0,.199*head,.227,.179);
-    oval(skinColor,0,1.78,.066,.143*head,.127,.122);
+    face(skinColor,0,1.865,0,.203*head,.226,.184);
     oval(hair,0,1.986,-.045,.207*head,.141,.18);
     oval(hair,0,1.905,-.133,.188*head,.127,.087);
     for(const side of [-1,1]){
       oval(skinColor,side*.194*head,1.858,-.006,.036,.059,.038);
       oval(faceShade,side*.217*head,1.863,.006,.014,.034,.024);
-      oval(skinColor,side*.102*head,1.812,.107,.077,.068,.061);
       oval(0xebe0cf,side*.074*head,1.9,.159,.036,.021,.016);
       oval(0x372b29,side*.073*head,1.9,.173,.017,.017,.008);
       oval(0xfff3db,side*.073*head-.004,1.906,.18,.006,.005,.004);
       oval(hair,side*.074*head,1.934,.161,.046,.01,.015);
     }
-    oval(faceShade,0,1.82,.175,.033,.02,.026);
-    oval(skinColor,0,1.841,.175,.037,.052,.049);
-    oval(faceShade,0,1.769,.165,.047,.011,.015);
+    oval(skinColor,0,1.842,.173,.027,.038,.035);
+    oval(faceShade,0,1.772,.175,.039,.008,.008);
     if(style==='allrounder'||style==='legend'){
       for(const [x,y,z,w,h,d] of [[-.086,2.055,.06,.129,.101,.139],[.035,2.048,.035,.146,.085,.14],[-.158,2.014,.086,.062,.075,.099]]){
         oval(hairLight,x,y,z,w,h,d);
@@ -974,8 +980,7 @@ function addPlayerBody(g,team,id,character,boss){
     }
     if(broad&&!boss){
       oval(hairLight,0,2.048,.038,.19,.07,.148);
-      oval(hair,0,1.745,.11,.129,.069,.09);
-      oval(faceShade,0,1.775,.186,.048,.014,.014);
+      oval(hair,0,1.729,.144,.077,.025,.022);
     }
     if(boss){
       boxPart(0x140f25,0,1.91,.176,.369,.119,.071);
