@@ -1,6 +1,6 @@
-import {setShopLevels,startCareerMatch,unlockCareerLegend} from './game.js?v=77';
+import {setShopLevels,startCareerMatch,unlockCareerLegend} from './game.js?v=78';
 
-import {maxUpgradeLevel,normalizeUpgradeLevels} from './characters.js?v=77';
+import {maxUpgradeLevel,normalizeUpgradeLevels} from './characters.js?v=78';
 
 const $ = id => document.getElementById(id);
 const intro = document.querySelector('.intro');
@@ -301,7 +301,7 @@ function makeCareerRow(fixture,i,cleared){
   btn.dataset.fixture=String(i);
   btn.disabled=locked;
   const sizes=Array(fixture.stage==='triangle'?3:fixture.stage==='square'?4:2).fill(fixture.size).join('v');
-  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=77" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
+  btn.innerHTML=`<img src="stages/${fixture.stage}.png?v=78" alt=""><span><strong>${fixture.name}</strong><small>${fixture.court} · ${sizes} · ${fixture.bossHealth?`${fixture.bossHealth.toLocaleString()} boss HP`:fixture.difficulty}</small></span><b>${locked?'Locked':record[i].wins?'Replay':record[i].attempts?'Retry':'Play'}</b>`;
   btn.onclick=()=>{
     activeFixture=i;
     career.close();

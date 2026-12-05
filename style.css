@@ -99,7 +99,7 @@ body.training-playing #trainingTools{display:flex;gap:7px;position:fixed;top:58p
 #overlay .intro[data-court=arena] .intro-setup{--court-image:url('stages/arena.png')}
 #overlay .intro[data-court=course] .intro-setup{--court-image:url('stages/course.png')}
 #overlay .intro[data-court=range] .intro-setup{--court-image:url('stages/range.png')}
-#overlay .intro[data-court=stairs] .intro-setup{--court-image:url('stages/stairs.png?v=77')}
+#overlay .intro[data-court=stairs] .intro-setup{--court-image:url('stages/stairs.png?v=78')}
 .setup-title{margin:0 0 14px;font:800 32px/.95 'Barlow Condensed',sans-serif;color:#f0fff6}
 #overlay .stage-card{border-radius:8px;background:#0b222d;min-width:0}
 #overlay .stage-card[aria-pressed=true]{border-color:#a2f4c8;box-shadow:0 0 0 1px #a2f4c8}
@@ -309,3 +309,159 @@ body.touch-device .audio-controls [data-music-toggle]{
 .career-recovery input {min-width:0;background:#0d202d;color:#e9fff2;border:1px solid #a2f4c85e}
 .career-recovery button {background:#ffe4a4;color:#342711}
 #careerRecoveryStatus {flex-basis:100%;margin:0}
+
+/* Fit the HUD and scrollable menus inside the game viewport, including embeds. */
+@media (max-width: 760px), (max-height: 520px) {
+  body {
+    --ui-top: max(8px, env(safe-area-inset-top));
+    --ui-left: max(10px, env(safe-area-inset-left));
+    --ui-right: max(10px, env(safe-area-inset-right));
+    --ui-bottom: max(8px, env(safe-area-inset-bottom));
+    --score-offset: 46px;
+  }
+  header, body.touch-device header {
+    top: var(--ui-top);
+    left: var(--ui-left);
+    right: var(--ui-right);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px;
+  }
+  .brand, body.touch-device .brand {font-size: clamp(16px, 3vw, 22px)}
+  .brand span {font-size: 8px; letter-spacing: .05em}
+  #scoreboard {flex-wrap: wrap; justify-content: center; min-width: 0}
+  #scoreboard .team {min-width: 0; padding: 5px 7px; font-size: 9px; letter-spacing: .06em}
+  #scoreboard .team b {font-size: 10px; letter-spacing: 0; margin-top: 2px}
+  #scoreboard .clock {padding: 2px 7px}
+  #scoreboard .clock strong {font-size: 21px}
+  #pause {
+    grid-column: -2;
+    justify-self: end;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 9px;
+    white-space: nowrap;
+  }
+  .bottom, body.touch-device .bottom {
+    bottom: var(--ui-bottom);
+    left: var(--ui-left);
+    right: var(--ui-right);
+    gap: 8px;
+  }
+  .playercard, body.touch-device .playercard {width: clamp(112px, 24vw, 165px)}
+  .playercard h2 {font-size: 18px; margin: 2px 0 4px}
+  .playercard small {letter-spacing: .04em}
+  .charge {margin-top: 5px}
+  #overchargeLabel {margin-top: 4px}
+  .controls {display: none}
+  .audio-controls #sound, .audio-controls [data-music-toggle] {padding: 7px 9px; min-height: 36px; font-size: 9px}
+  #superHud, body.first-person-view #superHud, body.touch-device #superHud {
+    width: clamp(104px, 23vw, 170px);
+    top: calc(var(--ui-top) + var(--score-offset));
+    right: var(--ui-right);
+    left: auto;
+    bottom: auto;
+    transform: none;
+    padding: 6px 8px;
+  }
+  #superHud b {font-size: 10px}
+  #superHud small {display: none}
+  #bossHud {top: calc(var(--ui-top) + var(--score-offset)); width: min(250px, 40vw)}
+  #announcement, body.touch-device #announcement {top: calc(var(--ui-top) + var(--score-offset) + 46px)}
+  #returnNotice, body.touch-device #returnNotice {top: calc(var(--ui-top) + var(--score-offset) + 84px); width: max-content; max-width: 92vw; padding: 7px 12px; font-size: 15px}
+  #crowdReaction, body.first-person-view #crowdReaction {top: calc(var(--ui-top) + var(--score-offset) + 110px); right: var(--ui-right); max-width: 45vw}
+  #message {max-width: 86vw; padding: 5px 10px; font-size: 10px}
+  #roundHud {bottom: var(--ui-bottom); font-size: 10px; padding: 4px 8px}
+  #onlineBadge {top: calc(var(--ui-top) + var(--score-offset)); left: var(--ui-left); min-height: 40px; padding: 5px 7px; font-size: 9px}
+  body.training-playing #trainingTools {top: calc(var(--ui-top) + var(--score-offset)); gap: 4px}
+  body.training-playing #announcement {top: calc(var(--ui-top) + var(--score-offset) + 90px)}
+  #trainingTools button {padding: 4px 6px}
+  body.touch-device #touchHint {display: none}
+  body.touch-device .audio-controls {
+    top: auto;
+    right: var(--ui-right);
+    bottom: calc(var(--ui-bottom) + 167px);
+    display: flex;
+  }
+  body.touch-device .audio-controls #sound,
+  body.touch-device .audio-controls [data-music-toggle] {min-height: 44px}
+  body.touch-device .touch-left {left: var(--ui-left); bottom: var(--ui-bottom)}
+  body.touch-device .touch-right {right: var(--ui-right); bottom: var(--ui-bottom); width: clamp(122px, 30vw, 156px); gap: 4px}
+  body.touch-device .touch-row {gap: 4px}
+  body.touch-device #touchStick {width: clamp(86px, 26vw, 112px); height: auto; aspect-ratio: 1; margin-top: 4px}
+  body.touch-device #touchKnob {width: 36px; height: 36px}
+  body.touch-device #touchControls button {min-height: 44px; font-size: 10px; padding: 4px}
+  body.touch-device #touchAim {width: clamp(86px, 26vw, 112px); min-height: 44px !important}
+  body.touch-device #touchThrow {min-height: 48px !important}
+  body.touch-device .bottom, body.touch-device.first-person-view .bottom {
+    top: auto;
+    bottom: calc(var(--ui-bottom) + 166px);
+  }
+  #overlay, body.touch-device #overlay, #pauseScreen, body.touch-device #pauseScreen, #onlinePanel {
+    padding: var(--ui-top) var(--ui-right) var(--ui-bottom) var(--ui-left);
+    overscroll-behavior: contain;
+  }
+  #overlay .intro {gap: 14px}
+  #overlay .intro-copy h1 {font-size: clamp(44px, 11vw, 76px); margin: 10px 0}
+  #overlay .intro-copy h1 em {margin-left: 0}
+  #overlay .intro-setup, #pauseScreen > div, .online-card {padding: 12px; border-radius: 12px}
+  .setup-title {font-size: 26px; margin-bottom: 9px}
+  #overlay .stage-picker, #pauseScreen .stage-picker {margin: 10px 0}
+  :is(#overlay,#pauseScreen,#onlinePanel,#careerBoard) :is(input:not([type=checkbox]),select) {font-size: 16px}
+  .quick-play button, #overlay #start, #overlay #onlineLaunch {padding: 8px 9px; font-size: 14px}
+  #pauseScreen h2 {font-size: clamp(32px,10vw,46px)}
+  .career-heading h2 {font-size: clamp(30px, 8vw, 42px)}
+  #careerBoard, #shopBoard {max-height: calc(100dvh - var(--ui-top) - var(--ui-bottom)); overscroll-behavior: contain}
+  .boss-scene-copy {bottom: 48px; right: 12px}
+  #skipBossScene {min-height: 44px}
+}
+@media (max-width: 460px) {
+  body {--score-offset: 90px}
+  header, body.touch-device header {grid-template-columns: minmax(0, 1fr) auto}
+  #scoreboard {grid-column: 1/-1; grid-row: 2; justify-self: center}
+  .brand > span {display: none}
+  #pause {grid-column: 2; grid-row: 1}
+  #scoreboard .team {padding-inline: 5px}
+  #bossHud {left: var(--ui-left); width: min(46vw, 200px); transform: none}
+  .quick-play, .stage-cards {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .career-chapter button {grid-template-columns: 42px minmax(0,1fr) auto; gap: 6px}
+  .career-chapter img {width: 42px; height: 34px}
+  #shopItems li {flex-wrap: wrap}
+}
+@media (max-height: 520px) and (min-width: 561px) {
+  #overlay .intro {grid-template-columns: minmax(0,.76fr) minmax(0,1.24fr); max-width: 850px; align-items: start}
+  #overlay .intro-copy {align-self: start; position: sticky; top: 0}
+  #overlay .intro-copy h1 {font-size: clamp(36px,10vh,60px)}
+  #overlay .intro-copy h1 br {display: block}
+  .quick-play {grid-template-columns: repeat(2,minmax(0,1fr))}
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  body.touch-device .bottom, body.touch-device.first-person-view .bottom {
+    left: calc(var(--ui-left) + 119px);
+    bottom: var(--ui-bottom);
+  }
+  body.touch-device .audio-controls {bottom: calc(var(--ui-bottom) + 150px)}
+  body.touch-playing #roundHud {top: auto; bottom: var(--ui-bottom)}
+}
+@media (max-width: 760px), (max-height: 520px) {
+  body.training-playing #trainingTools {top: calc(var(--ui-top) + var(--score-offset) + 58px)}
+  body.training-playing #announcement {top: calc(var(--ui-top) + var(--score-offset) + 102px)}
+}
+@media (max-width: 460px) {
+  body {--score-offset: 104px}
+  body.touch-playing #roundHud {
+    top: calc(var(--ui-top) + 6px);
+    bottom: auto;
+    left: 51%;
+    width: max-content;
+    max-width: calc(100vw - 160px);
+    white-space: normal;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  body.touch-playing #roundHud {top: calc(var(--ui-top) + 54px); bottom: auto}
+  body.touch-playing #announcement {top: calc(var(--ui-top) + 79px)}
+  body.touch-playing.training-playing #announcement {top: calc(var(--ui-top) + var(--score-offset) + 102px)}
+  body.touch-playing:has(#bossHud:not([hidden])) #bossHud {top: calc(var(--ui-top) + 79px)}
+  body.touch-playing:has(#bossHud:not([hidden])) #announcement {top: calc(var(--ui-top) + 132px)}
+}
