@@ -1,4 +1,4 @@
-import {touchControls as input} from './game.js?v=83';
+import {touchControls as input} from './game.js?v=84';
 const media=matchMedia('(pointer: coarse)');
 const orientation=matchMedia('(orientation: portrait)');
 const mobileTouch=navigator.maxTouchPoints>0&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -28,6 +28,34 @@ document.addEventListener('pointerdown',event=>{
  usedTouch=true;configure();
 },{capture:true,passive:true});
 media.addEventListener('change',configure);configure();
-function tick(){requestAnimationFrame(tick);if(!enabled)return;const s=input.state(),playable=s.phase==='playing'&&s.alive&&!document.hidden;const life=s.round+':'+s.life+':'+s.alive;if((wasPlayable&&!playable)||lastLife!==life)reset();lastLife=life;wasPlayable=playable;panel.hidden=!playable;document.body.classList.toggle('touch-playing',s.phase==='playing');if(!playable)return;
- const feedback=(id,value)=>{$(id).querySelector('small').textContent=value>0?value.toFixed(1)+'s':'READY';$(id).classList.toggle('cooling',value>0)};feedback('touchJump',s.jump);feedback('touchDash',s.dodge);feedback('touchDefend',s.defense);$('touchDefend').firstChild.textContent=s.ball?'BLOCK':'CATCH';$('touchDefend').setAttribute('aria-label',s.ball?'Block':'Catch');$('touchSuper').querySelector('small').textContent=s.armed?'ARMED':Math.floor(s.meter)+'%';$('touchSuper').classList.toggle('armed',s.armed);$('touchThrow').querySelector('small').textContent=!s.ball?'FIND A BALL':s.hold>=3?'FIRE READY':s.hold>0?s.hold.toFixed(1)+' / 3s':'HOLD TO CHARGE';$('touchThrow').classList.toggle('cooling',!s.ball);$('touchThrow').style.setProperty('--charge',Math.min(100,s.hold/3*100)+'%');$('touchAim').textContent=s.autoAim?'AUTO AIM':'MANUAL · RESET';$('touchAim').setAttribute('aria-pressed',String(s.autoAim));
-}tick();
+const touchAim=$('touchAim'),touchDefend=$('touchDefend'),touchThrow=$('touchThrow'),touchSuper=$('touchSuper');
+const cooldownButtons=[['jump',$('touchJump')],['dodge',$('touchDash')],['defense',touchDefend]];
+function setText(node,text){if(node.textContent!==text)node.textContent=text}
+function setAttribute(node,name,value){if(node.getAttribute(name)!==value)node.setAttribute(name,value)}
+function tick(){
+ requestAnimationFrame(tick);
+ if(!enabled)return;
+ const s=input.state(),active=s.phase==='playing',playable=active&&s.alive&&!document.hidden;
+ const life=s.round+':'+s.life+':'+s.alive;
+ if((wasPlayable&&!playable)||lastLife!==life)reset();
+ lastLife=life;wasPlayable=playable;
+ if(panel.hidden===playable)panel.hidden=!playable;
+ document.body.classList.toggle('touch-playing',active);
+ if(!playable)return;
+ for(const [key,button] of cooldownButtons){
+  const value=s[key];
+  setText(button.querySelector('small'),value>0?value.toFixed(1)+'s':'READY');
+  button.classList.toggle('cooling',value>0);
+ }
+ setText(touchDefend.firstChild,s.ball?'BLOCK':'CATCH');
+ setAttribute(touchDefend,'aria-label',s.ball?'Block':'Catch');
+ setText(touchSuper.querySelector('small'),s.armed?'ARMED':Math.floor(s.meter)+'%');
+ touchSuper.classList.toggle('armed',s.armed);
+ setText(touchThrow.querySelector('small'),!s.ball?'FIND A BALL':s.hold>=3?'FIRE READY':s.hold>0?s.hold.toFixed(1)+' / 3s':'HOLD TO CHARGE');
+ touchThrow.classList.toggle('cooling',!s.ball);
+ const charge=Math.min(100,Math.round(s.hold/3*1000)/10)+'%';
+ if(touchThrow.style.getPropertyValue('--charge')!==charge)touchThrow.style.setProperty('--charge',charge);
+ setText(touchAim,s.autoAim?'AUTO AIM':'MANUAL · RESET');
+ setAttribute(touchAim,'aria-pressed',String(s.autoAim));
+}
+tick();
