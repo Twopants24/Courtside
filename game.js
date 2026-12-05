@@ -1,6 +1,6 @@
 import * as THREE from './node_modules/three/build/three.module.js';
-import {characters,characterId,characterPicker,normalizeUpgradeLevels,upgradedStats,supportAura} from './characters.js?v=85';
-import {createCourtArt} from './court-art.js?v=85';
+import {characters,characterId,characterPicker,normalizeUpgradeLevels,upgradedStats,supportAura} from './characters.js?v=86';
+import {createCourtArt} from './court-art.js?v=86';
 let networkReplica=false,networkSettings=null,networkRound=-1;
 let shopLevels=null,legendUnlocked=false;
 export function setShopLevels(levels){shopLevels=normalizeUpgradeLevels(levels)}
@@ -175,25 +175,36 @@ const crowdHeads=art?new THREE.InstancedMesh(
 ):null;
 const crowdComplexions=[0xe8b189,0x8d583f,0xb77957,0xe6c3a6,0x633f33];
 const crowd=new THREE.InstancedMesh(crowdGeometry,mat(0xffffff),600);
-const dummy=new THREE.Object3D(), crowdSeats=[];let spectator=0;
-for(let tier=0;tier<7;tier++) {
-  for(let n=0;n<24;n++) for(const side of [-1,1]) {
-    dummy.position.set(side*(15+tier*1.5),1.5+tier*.75,-18+n*1.55);
-    dummy.scale.set(.9,1.6,.9);dummy.updateMatrix();crowd.setMatrixAt(spectator,dummy.matrix);
-    crowdSeats.push({position:dummy.position.clone(),team:side<0?0:1});
-    crowd.setColorAt(spectator++,new THREE.Color(side<0?[0x6ce7c4,0x24998d,0xa7f7dc][n%3]:[0xffa18c,0xd86766,0xffccaa][n%3]));
+const dummy=new THREE.Object3D(),crowdSeats=[];
+const fanShirts=[
+  [0x2e786e,0x455e68,0x889790,0x285445,0x32383f,0x638e82,0xc5ae8b],
+  [0xa25449,0x885c5c,0x4a4653,0x7f392e,0x343139,0xc49a79,0x968179],
+];
+function addSpectator(x,y,z,team,yaw){
+  const i=crowdSeats.length;
+  const variation=((i*53+Math.floor((x+32)*43+(z+36)*57+y*71))%101)/100;
+  if(variation<.16)return;
+  const width=.78+variation*.23,height=1.08+((i*31)%19)*.026;
+  const position=new THREE.Vector3(x+(variation-.5)*.48,y+(height-1.6)*.19,z+(((i*17)%23)/22-.5)*.7);
+  crowdSeats.push({position,width,height,yaw:yaw+(variation-.5)*.65,delay:.13*variation,hop:.25+.43*variation});
+  crowd.setColorAt(i,new THREE.Color(fanShirts[team][(i*11+Math.floor(x*x+z*z))%7]));
+}
+for(let tier=0;tier<7;tier++){
+  const y=1.5+tier*.75;
+  for(let n=0;n<24;n++)for(const side of [-1,1]){
+    if(n===7||n===16)continue;
+    addSpectator(side*(15+tier*1.5),y,-18+n*1.55,side<0?0:1,-side*Math.PI/2);
   }
-  for(let n=0;n<32;n++) {
-    dummy.position.set(-22+n*1.42,1.5+tier*.75,-20-tier*1.5);dummy.updateMatrix();crowd.setMatrixAt(spectator,dummy.matrix);
-    crowdSeats.push({position:dummy.position.clone(),team:n<16?0:1});
-    crowd.setColorAt(spectator++,new THREE.Color(n<16?[0x6ce7c4,0x24998d,0xa7f7dc][n%3]:[0xffa18c,0xd86766,0xffccaa][n%3]));
+  for(let n=0;n<32;n++){
+    if(n===8||n===16||n===24)continue;
+    addSpectator(-22+n*1.42,y,-20-tier*1.5,n<16?0:1,0);
   }
 }
+const spectator=crowdSeats.length;
 crowd.count=spectator;scene.add(crowd);
 if(crowdHeads){
   crowdHeads.count=spectator;
   for(let i=0;i<spectator;i++){
-    crowd.getMatrixAt(i,dummy.matrix);crowdHeads.setMatrixAt(i,dummy.matrix);
     crowdHeads.setColorAt(i,new THREE.Color(crowdComplexions[i%crowdComplexions.length]));
   }
   scene.add(crowdHeads);
@@ -621,11 +632,14 @@ function stopCrowdAudio() {
 function poseCrowd(time) {
   for(let i=0;i<crowdSeats.length;i++) {
     const seat=crowdSeats[i];
-    const progress=clamp((.9-time-(i%7)*.012)/.68,0,1);
-    const hop=time>0?Math.sin(progress*Math.PI)*(.4+(i%3)*.055):0;
+    const progress=clamp((.9-time-seat.delay)/.68,0,1);
+    const hop=time>0?Math.sin(progress*Math.PI)*seat.hop:0;
     dummy.position.copy(seat.position);dummy.position.y+=hop;
-    dummy.scale.set(.9,1.6,.9);dummy.updateMatrix();crowd.setMatrixAt(i,dummy.matrix);crowdHeads?.setMatrixAt(i,dummy.matrix);
+    dummy.rotation.set(0,seat.yaw,0);
+    dummy.scale.set(seat.width,seat.height,seat.width);
+    dummy.updateMatrix();crowd.setMatrixAt(i,dummy.matrix);crowdHeads?.setMatrixAt(i,dummy.matrix);
   }
+  dummy.rotation.set(0,0,0);
   crowd.instanceMatrix.needsUpdate=true;
   if(crowdHeads)crowdHeads.instanceMatrix.needsUpdate=true;
 }
@@ -1001,7 +1015,7 @@ function addPlayerBody(g,team,id,character,boss){
   const style=boss?'boss':character??'allrounder';
   const {chest,waist,head,gear,hair}=athleteLooks[style];
   const {shirt,trim}=boss?bossJersey:playerJersey(team,character);
-  const jersey=shirt.color,accent=trim.color,shorts=0x20283a;
+  const jersey=shirt.color,accent=trim.color,shorts=0x23262d;
   const broad=character==='powerhouse';
   const faceShade=skinColor.clone().multiplyScalar(.7);
   const hairLight=new THREE.Color(hair).lerp(new THREE.Color(0xd49665),.14);
@@ -1010,20 +1024,27 @@ function addPlayerBody(g,team,id,character,boss){
     oval(shorts,0,.907,0,.319*waist,.158,.224);
     tube(accent,0,1.007,0,.306*waist,.039,.219);
     for(const side of [-1,1]){
-      oval(accent,side*.269*chest,1.17,0,.056,.179,.139);
-      oval(gear,side*.268*chest,1.5,.007,.077,.08,.181);
+      oval(accent,side*.282*chest,1.18,0,.028,.177,.109);
     }
     tube(skinColor,0,1.638,0,.092,.165,.094);
     tube(accent,0,1.608,0,.134,.048,.128);
+    if(boss){
+      for(const side of [-1,1]){
+        oval(0x181227,side*.409,1.55,.004,.183,.139,.236);
+        oval(gear,side*.421,1.609,.016,.154,.059,.202);
+        boxPart(gear,side*.29,1.31,.18,.093,.045,.073);
+      }
+    }
+  }));
+  const portrait=modelMesh(`head:${look}:${style}`,(oval,tube,boxPart,tailored,face)=>{
     face(skinColor,0,1.865,0,.203*head,.226,.184);
     oval(hair,0,1.986,-.045,.207*head,.141,.18);
     oval(hair,0,1.905,-.133,.188*head,.127,.087);
     for(const side of [-1,1]){
       oval(skinColor,side*.194*head,1.858,-.006,.036,.059,.038);
       oval(faceShade,side*.217*head,1.863,.006,.014,.034,.024);
-      oval(0xebe0cf,side*.074*head,1.9,.159,.036,.021,.016);
-      oval(0x372b29,side*.073*head,1.9,.173,.017,.017,.008);
-      oval(0xfff3db,side*.073*head-.004,1.906,.18,.006,.005,.004);
+      oval(0xddd2bf,side*.076*head,1.9,.163,.031,.014,.014);
+      oval(0x372b29,side*.075*head,1.9,.175,.012,.013,.007);
       oval(hair,side*.074*head,1.934,.161,.046,.01,.015);
     }
     oval(skinColor,0,1.842,.173,.027,.038,.035);
@@ -1044,11 +1065,7 @@ function addPlayerBody(g,team,id,character,boss){
     if(boss){
       boxPart(0x140f25,0,1.91,.176,.369,.119,.071);
       boxPart(0xff9a54,0,1.909,.216,.297,.035,.018);
-      for(const side of [-1,1]){
-        oval(0x181227,side*.409,1.55,.004,.183,.139,.236);
-        oval(gear,side*.421,1.609,.016,.154,.059,.202);
-        boxPart(gear,side*.29,1.31,.18,.093,.045,.073);
-      }
+
     }
     if(style==='support'){
       oval(hair,0,2.095,-.163,.123,.128,.143);
@@ -1075,7 +1092,11 @@ function addPlayerBody(g,team,id,character,boss){
         oval(gear,side*.077,1.905,.217,.066,.027,.012);
       }
     }
-  }));
+  });
+  const headScale=boss?.87:.79;
+  portrait.scale.set(headScale,headScale,headScale);
+  portrait.position.y=1.65*(1-headScale);
+  g.add(portrait);
   const key=`${team}:${id}:${style}`;
   if(!jerseyPrints.has(key))jerseyPrints.set(key,new THREE.MeshStandardMaterial({
     map:jerseyTexture(key,team,id,style,gear),roughness:.85,alphaTest:.3,
@@ -1087,10 +1108,10 @@ function addPlayerBody(g,team,id,character,boss){
   const limbs=[],knees=[];
   for(const side of [-1,1]){
     const leg=new THREE.Group();leg.position.set(side*.168*waist,.815,0);
-    leg.add(modelMesh(`thigh:${look}:${team}:${style}:${side}`,(oval,tube)=>{
+    leg.add(modelMesh(`thigh:${look}:${team}:${style}:${side}`,(oval,tube,boxPart)=>{
       tube(shorts,0,-.137,0,.133*waist,.30,.128*waist);
       tube(jersey,0,-.264,0,.131*waist,.041,.13*waist);
-      oval(gear,side*.121*waist,-.153,0,.021,.109,.047);
+      boxPart(accent,side*.115*waist,-.14,0,.024,.22,.045);
       oval(skinColor,0,-.313,0,.093,.085,.088);
     }));
     const knee=new THREE.Group();knee.position.y=-.345;
@@ -1111,12 +1132,12 @@ function addPlayerBody(g,team,id,character,boss){
   for(const side of [-1,1]){
     const arm=new THREE.Group();arm.position.set(side*.333*chest,1.485,0);
     arm.rotation.z=side*.13;
-    arm.add(modelMesh(`arm:${team}:${look}:${style}:${side}`,(oval,tube)=>{
+    arm.add(modelMesh(`arm:${team}:${look}:${style}:${side}`,(oval,tube,boxPart)=>{
       const longSleeve=style==='support';
       oval(jersey,0,-.075,0,.113*chest,.123,.108*chest);
       tube(jersey,0,-.15,0,.104*chest,.196,.103*chest);
-      tube(accent,0,-.223,0,.104*chest,.044,.103*chest);
-      oval(gear,0,-.128,.104,.051,.047,.018);
+      tube(accent,0,-.223,0,.104*chest,.031,.103*chest);
+      tube(gear,0,-.19,0,.101*chest,.017,.102*chest);
       oval(longSleeve?jersey:skinColor,0,-.293,.004,.082*chest,.123,.081*chest);
       oval(longSleeve?jersey:skinColor,0,-.425,.03,.069*chest,.141,.074*chest);
       oval(skinColor,0,-.55,.046,.061,.082,.05);
